@@ -4,13 +4,13 @@
 
 Hexagonal Architecture separates the application core from the mechanisms used to invoke it and persist its state. Ports describe interactions required or offered by the core. Adapters translate HTTP, database, or external service protocols into those interactions. Dependencies point toward the core so business rules can be exercised without a web server or database.
 
-Phase 1 creates these boundaries but deliberately leaves Domain, Application, and Infrastructure without implementation types. Ports and adapters will be introduced alongside concrete use cases. Empty layers do not require marker classes or empty dependency injection extensions.
+Phase 1 created these boundaries. Phase 2 populates Domain with Room and Booking aggregate roots, BookingStatus, and an immutable TimeRange value object. Application and Infrastructure remain without implementation types; ports and adapters will be introduced alongside concrete use cases. Empty layers do not require marker classes or empty dependency injection extensions.
 
 ## Project responsibilities
 
 | Project | Responsibility | Allowed direct project references |
 | --- | --- | --- |
-| Booking.Domain | Entities, value objects, aggregates, invariants, domain behavior in Phase 2 | None |
+| Booking.Domain | Room and Booking aggregates, TimeRange, invariants, and lifecycle behavior | None |
 | Booking.Application | Explicit commands, queries, use cases, and outbound ports in Phase 3 | Domain |
 | Booking.Infrastructure | Persistence and external service adapters in Phase 4 | Application, Domain |
 | Booking.Api | Minimal API endpoints, HTTP mapping, configuration, DI composition root | Application, Infrastructure |
@@ -59,6 +59,12 @@ Commands change state; queries return data without mutation. No MediatR, message
 
 The current `/health` endpoint uses built-in health checks and runs independently of the future business flow. With no registered dependency checks, it reports only that the process can respond.
 
+## Domain boundaries
+
+Room and Booking are independent aggregate roots with generated Guid identities. Booking stores only RoomId, with no Room navigation or aggregate-owned booking collection. Private constructors and explicit factories protect creation; lifecycle methods control activation and cancellation. TimeRange is a sealed record with get-only UTC boundaries and value equality. Booking owns duration and no-past-start validation, using an explicit current-time argument. Domain uses standard argument exceptions for invalid factory inputs without HTTP or persistence concerns.
+
+A confirmed booking blocks a requested interval only when its half-open range overlaps; a cancelled booking never blocks it. This local predicate does not establish room availability or protect against other bookings. Application use cases must enforce room existence, active status, availability, and cross-aggregate conflicts; persistence must provide transactional protection against concurrent bookings. Deactivating a room does not mutate independent bookings. See the [domain model](domain-model.md) and [ADR-004](decisions/ADR-004-domain-model.md) for exact rules and assumptions.
+
 ## Host configuration
 
 The host registers ProblemDetails, health checks, and built-in OpenAPI generation. Exception handling and status-code pages produce standard error responses when content negotiation supports ProblemDetails. HTTPS redirection precedes endpoint execution. Development exposes `/openapi/v1.json` and Swagger UI at `/swagger`; other environments do not expose those routes. Host settings come from normal ASP.NET Core configuration providers. Swagger UI is the only additional runtime UI dependency; there is no second OpenAPI generator.
@@ -67,13 +73,13 @@ Health does not currently appear as a business operation in OpenAPI. No room or 
 
 ## Testing strategy
 
-- Domain unit tests will cover invariants, valid transitions, and rejected operations without infrastructure dependencies.
+- Domain unit tests cover invariants, value equality, UTC normalization, inclusive duration limits, half-open overlap boundaries, activation, cancellation, and rejected operations without infrastructure dependencies.
 - Application unit tests will exercise use cases through small test doubles for outbound ports.
 - Integration smoke tests currently verify health, environment-specific documentation, redirection, and error formatting through the real API composition root.
 - Persistence integration tests will use isolated SQLite databases once adapters exist. Do not replace relational behavior with the EF in-memory provider for persistence correctness checks.
 - Future HTTP tests will exercise request validation, response contracts, and business outcome mapping.
 
-The unit-test project is intentionally empty in Phase 1. Integration TestServer verifies pipeline behavior; a separate local Kestrel smoke check verifies actual host startup. Build, test, formatting, and reference checks are required before marking a phase complete.
+Domain unit tests use fixed DateTimeOffset inputs with tick-precision boundary assertions. Integration TestServer verifies pipeline behavior; a separate local Kestrel smoke check verifies actual host startup. Build, test, formatting, and reference checks are required before marking a phase complete.
 
 ## Constraints
 

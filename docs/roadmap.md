@@ -27,11 +27,24 @@ Validated on 2026-12-28 with SDK 10.0.404 and runtime 10.0.15:
 
 ## Phase 2 — Domain Modeling
 
-- [ ] Define room and booking concepts, aggregate boundaries, and identifiers.
-- [ ] Define time interval rules and booking lifecycle with explicit invariants.
-- [ ] Implement encapsulated entities and value objects.
-- [ ] Unit test valid and invalid domain behavior, including time boundaries.
-- [ ] Document business assumptions and concurrency requirements.
+- [x] Define room and booking concepts, aggregate boundaries, and identifiers.
+- [x] Define time interval rules and booking lifecycle with explicit invariants.
+- [x] Implement encapsulated entities and value objects.
+- [x] Unit test valid and invalid domain behavior, including time boundaries.
+- [x] Document business assumptions and concurrency requirements.
+
+Validated on 2026-12-28 with SDK 10.0.404:
+
+- Implemented independent Room and Booking aggregates with Guid identities, private constructors, explicit factories, and controlled lifecycle transitions; BookingStatus contains Confirmed and Cancelled.
+- Implemented immutable TimeRange values with UTC normalization, boundary-based equality, and half-open overlap detection. Booking creation accepts currentTime explicitly and enforces start and inclusive duration rules.
+- `dotnet restore HexagonalBooking.slnx` succeeded.
+- `dotnet build HexagonalBooking.slnx --no-restore` succeeded with zero warnings and errors.
+- `dotnet test HexagonalBooking.slnx --no-build` passed 58 domain tests and all seven existing API integration tests (65 total, none failed or skipped).
+- `dotnet format HexagonalBooking.slnx --verify-no-changes --no-restore` and `git diff --check` passed.
+- Verified all six project reference sets, absence of Domain package/framework references and direct wall-clock reads, and resolution of local documentation links.
+- Phase 1 API, integration tests, Application, Infrastructure, and build/package configuration remain unchanged. No new business endpoints or dependencies were introduced.
+- Documented assumptions and deferred application/persistence responsibilities in [the domain guide](domain-model.md), [architecture](architecture.md), and [ADR-004](decisions/ADR-004-domain-model.md). Room existence, active-room eligibility, cross-aggregate availability/conflicts, and concurrent reservation protection remain for Phases 3–4.
+- No commit or push was performed.
 
 ## Phase 3 — Application Use Cases
 
