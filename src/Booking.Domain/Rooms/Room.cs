@@ -17,10 +17,20 @@ public sealed class Room
 
     public static Room Create(string name, int capacity)
     {
+        return Restore(Guid.NewGuid(), name, capacity, true);
+    }
+
+    public static Room Restore(Guid id, string name, int capacity, bool isActive)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("Room identifier must not be empty.", nameof(id));
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
 
-        return new Room(Guid.NewGuid(), name.Trim(), capacity);
+        return new Room(id, name.Trim(), capacity) { IsActive = isActive };
     }
 
     public void Activate() => IsActive = true;

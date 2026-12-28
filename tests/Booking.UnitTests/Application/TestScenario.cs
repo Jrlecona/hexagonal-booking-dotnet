@@ -106,6 +106,8 @@ internal sealed class TestBookingRepository(List<RepositoryCall> calls) : IBooki
     public List<BookingAggregate> Items { get; } = [];
     public Exception? Failure { get; set; }
     public Exception? WriteFailure { get; set; }
+    public BookingCreationOutcome AddOutcome { get; set; } = BookingCreationOutcome.Created;
+    public TaskCompletionSource<BookingCreationOutcome>? PendingAdd { get; set; }
     public Action? AfterGetById { get; set; }
     public Action? AfterOverlapCheck { get; set; }
     public Guid? LastRequestedRoomId { get; private set; }
@@ -121,7 +123,7 @@ internal sealed class TestBookingRepository(List<RepositoryCall> calls) : IBooki
         return Task.FromResult(booking);
     }
 
-    public Task AddAsync(BookingAggregate booking, CancellationToken cancellationToken)
+    public Task<BookingCreationOutcome> AddAsync(BookingAggregate booking, CancellationToken cancellationToken)
     {
         Record("bookings.add", cancellationToken);
         if (WriteFailure is not null)
@@ -129,8 +131,17 @@ internal sealed class TestBookingRepository(List<RepositoryCall> calls) : IBooki
             throw WriteFailure;
         }
 
-        Items.Add(booking);
-        return Task.CompletedTask;
+        if (PendingAdd is not null)
+        {
+            return PendingAdd.Task;
+        }
+
+        if (AddOutcome == BookingCreationOutcome.Created)
+        {
+            Items.Add(booking);
+        }
+
+        return Task.FromResult(AddOutcome);
     }
 
     public Task UpdateAsync(BookingAggregate booking, CancellationToken cancellationToken)

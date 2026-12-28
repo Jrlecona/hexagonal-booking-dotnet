@@ -71,11 +71,29 @@ Validated on 2026-12-28 with SDK 10.0.404:
 
 ## Phase 4 — Infrastructure & Persistence
 
-- [ ] Add compatible EF Core 10 and SQLite packages.
-- [ ] Implement DbContext, mappings, and migrations outside Domain.
-- [ ] Implement application-owned persistence ports.
-- [ ] Define transactional and concurrent booking conflict behavior.
-- [ ] Test persistence against isolated SQLite databases.
+- [x] Add compatible EF Core 10 and SQLite packages.
+- [x] Implement DbContext, mappings, and migrations outside Domain.
+- [x] Implement application-owned persistence ports.
+- [x] Define transactional and concurrent booking conflict behavior.
+- [x] Test persistence against isolated SQLite databases.
+
+Validated on 2026-12-28 with SDK 10.0.404 and EF Core/dotnet-ef 10.0.15:
+
+- Implemented separate RoomRow/BookingRow persistence entities, explicit EF configurations, validated Domain Restore factories, and explicit mapping. Historical/cancelled bookings retain identity and UTC tick precision without reapplying new-booking time rules.
+- Implemented BookingDbContext, room/booking adapters, scoped infrastructure DI registration, a design-time factory, pinned local EF tooling, and the initial migration/model snapshot.
+- Added keys, required fields, restrictive room foreign keys, state/time/duration CHECK constraints, a room-history index, and a partial confirmed-overlap index. UTC DateTimeOffset boundaries persist as lossless INTEGER UTC ticks for native SQL comparison/order.
+- Refined booking AddAsync to return BookingCreationOutcome. The authoritative room/status/overlap check and insert/commit share an immediate SQLite write transaction. CreateBooking distinguishes real conflict, changed room eligibility, and bounded contention; unexpected technical failures/cancellation still propagate.
+- `dotnet restore HexagonalBooking.slnx` succeeded.
+- `dotnet build HexagonalBooking.slnx --no-restore` succeeded with zero warnings/errors.
+- `dotnet test HexagonalBooking.slnx --no-build` passed 170 unit tests and 54 integration tests (224 total, none failed/skipped). All 157 original test cases are preserved, with 20 new unit cases and 47 new SQLite integration cases.
+- `dotnet format HexagonalBooking.slnx --verify-no-changes --no-restore` and `git diff --check` passed.
+- Applied the migration with dotnet-ef to a clean temporary file-backed database; no pending model changes were reported. Integration tests also apply real migrations to every isolated database.
+- SQLite tests verify mapping, historical/cancelled state, exact timestamp round trips, SQL overlap/history filtering, schema constraints/FKs/indexes, cancellation persistence/idempotency, pre-cancelled port operations, failed-update recovery, rollback after INSERT before COMMIT, and duplicate-key failure classification.
+- Independent-connection/DbContext races verify only one overlapping confirmed booking commits and both non-overlapping/adjacent bookings commit. A held immediate writer verifies finite contention handling and cancellation after bounded provider waits. Fresh contexts verify persisted outcomes.
+- Domain and Application retain no framework/package dependencies; the API source and its seven smoke tests remain unchanged. No business endpoints, automatic runtime migrations, authentication, deployment, Docker, or CI/CD were added.
+- Documented schema/configuration/tool commands and guarantee limits in [persistence](persistence.md), and decisions in ADRs [006](decisions/ADR-006-persistence-models.md), [007](decisions/ADR-007-sqlite-timestamps.md), and [008](decisions/ADR-008-atomic-booking-writes.md).
+- Supported reservation writes must use the protected repository path. Direct SQL/DbContext inserts bypass overlap protection. SQLite remains single-writer; finite native waits may delay cancellation, and failures after commit can be ambiguous.
+- No commit, push, merge, or Phase 5 implementation was performed.
 
 ## Phase 5 — HTTP API & Integration
 

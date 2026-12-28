@@ -25,3 +25,7 @@ Local invariants and lifecycle transitions are enforceable without external depe
 ## Phase 3 implementation
 
 Application now orchestrates the room and overlap checks deferred by this decision, without changing the domain model or its exception-based factory validation. CreateBooking supplies time using the built-in TimeProvider. Transactional concurrent booking protection remains deferred to Phase 4, as detailed in [ADR-005](ADR-005-application-use-cases.md).
+
+## Phase 4 implementation
+
+Infrastructure now implements the SQLite ports, migrations, separate persistence entities, and atomic booking creation. Domain gains validated Restore factories without framework dependencies. The refined booking write contract distinguishes authoritative conflicts, room eligibility failures, and bounded storage contention. See ADRs [006](ADR-006-persistence-models.md), [007](ADR-007-sqlite-timestamps.md), and [008](ADR-008-atomic-booking-writes.md) for the persistence and transaction decisions. Earlier phase descriptions above remain historical context.
