@@ -4,7 +4,7 @@
 
 Hexagonal Architecture separates the application core from the mechanisms used to invoke it and persist its state. Ports describe interactions required or offered by the core. Adapters translate HTTP, database, or external service protocols into those interactions. Dependencies point toward the core so business rules can be exercised without a web server or database.
 
-Phase 1 created these boundaries. Phase 2 populates Domain with Room and Booking aggregate roots, BookingStatus, and an immutable TimeRange value object. Phase 3 adds explicit commands/queries and handlers in Application, together with the outbound repository ports required by those use cases. Infrastructure remains without implementation types until Phase 4. Empty layers do not require marker classes or empty dependency injection extensions.
+Phase 1 created these boundaries. Phase 2 populates Domain with Room and Booking aggregate roots, BookingStatus, and an immutable TimeRange value object. Phase 3 adds explicit commands/queries and handlers in Application, together with the outbound repository ports required by those use cases. Phase 4 implements SQLite adapters with separate persistence entities and explicit mapping. Domain restoration validates timeless invariants without reapplying new-booking clock rules.
 
 ## Project responsibilities
 
@@ -12,7 +12,7 @@ Phase 1 created these boundaries. Phase 2 populates Domain with Room and Booking
 | --- | --- | --- |
 | Booking.Domain | Room and Booking aggregates, TimeRange, invariants, and lifecycle behavior | None |
 | Booking.Application | Six explicit command/query handlers, repository ports, results, and DTOs | Domain |
-| Booking.Infrastructure | Persistence and external service adapters in Phase 4 | Application, Domain |
+| Booking.Infrastructure | EF Core/SQLite entities, mapping, adapters, atomic writes, migrations, and DI | Application, Domain |
 | Booking.Api | Minimal API endpoints, HTTP mapping, configuration, DI composition root | Application, Infrastructure |
 | Booking.UnitTests | Domain and application behavior without host or real persistence | Domain, Application |
 | Booking.IntegrationTests | Real API host and adapter integration | API; additional adapters only as needed later |
@@ -29,7 +29,7 @@ Domain must not depend on ASP.NET Core, EF Core, DI containers, database drivers
 
 ## Dependency diagram
 
-Arrows below represent compile-time project references, not runtime call direction. Persistence is planned and is not installed in Phase 1.
+Arrows below represent compile-time project references, not runtime call direction. Persistence is implemented in Infrastructure; business HTTP endpoint wiring remains for Phase 5.
 
 ```mermaid
 flowchart TD
@@ -39,7 +39,7 @@ flowchart TD
     APP --> DOMAIN[Booking.Domain: business rules]
     INFRA --> APP
     INFRA --> DOMAIN
-    INFRA -. future persistence .-> DB[(SQLite via EF Core)]
+    INFRA -. persistence .-> DB[(SQLite via EF Core)]
     UNIT[Booking.UnitTests] --> APP
     UNIT --> DOMAIN
     INTEGRATION[Booking.IntegrationTests] --> API
@@ -63,7 +63,7 @@ The current `/health` endpoint uses built-in health checks and runs independentl
 
 Room and Booking are independent aggregate roots with generated Guid identities. Booking stores only RoomId, with no Room navigation or aggregate-owned booking collection. Private constructors and explicit factories protect creation; lifecycle methods control activation and cancellation. TimeRange is a sealed record with get-only UTC boundaries and value equality. Booking owns duration and no-past-start validation, using an explicit current-time argument. Domain uses standard argument exceptions for invalid factory inputs without HTTP or persistence concerns.
 
-A confirmed booking blocks a requested interval only when its half-open range overlaps; a cancelled booking never blocks it. This local predicate does not establish room availability or protect against other bookings. Application handlers now check room existence, active status, and confirmed overlaps through application-owned ports. These checks are advisory across concurrent requests; Phase 4 persistence must provide transactional protection against conflicting writes. Deactivating a room does not mutate independent bookings. See the [domain model](domain-model.md) and [ADR-004](decisions/ADR-004-domain-model.md) for exact rules and assumptions.
+A confirmed booking blocks a requested interval only when its half-open range overlaps; a cancelled booking never blocks it. This local predicate does not establish room availability or protect against other bookings. Application handlers now check room existence, active status, and confirmed overlaps through application-owned ports. The preliminary checks are advisory, while the Infrastructure booking add operation now repeats eligibility and overlap checks under an immediate SQLite writer transaction before committing. Deactivating a room does not mutate independent bookings. See the [domain model](domain-model.md) and [ADR-004](decisions/ADR-004-domain-model.md) for exact rules and assumptions.
 
 ## Application orchestration
 
@@ -71,22 +71,32 @@ Application is organized by Rooms and Bookings, with command/query subfolders. C
 
 Domain factories continue to throw argument exceptions for invalid inputs. Handlers translate those exceptions only around factory calls into typed Validation results. Missing aggregates, inactive rooms, and booking conflicts have separate error codes. Repository failures, clock failures, cancellation, and programming errors propagate as exceptions; no HTTP status codes appear in Application.
 
-CreateBooking takes the built-in TimeProvider by constructor, samples GetUtcNow once per invocation, and passes that instant into the existing domain factory before any repository call. Repository operations are asynchronous and receive the caller's CancellationToken. CreateRoom/Booking adds and CancelBooking updates await explicit persistence operations; no speculative unit-of-work abstraction is introduced.
+CreateBooking takes the built-in TimeProvider by constructor, samples GetUtcNow once per invocation, and passes that instant into the existing domain factory before any repository call. Repository operations are asynchronous and receive the caller's CancellationToken. CreateRoom/Booking adds and CancelBooking updates await completed persistence operations; no speculative unit-of-work abstraction is introduced. Booking AddAsync now returns a typed BookingCreationOutcome so an authoritative rejection or lock contention after successful preliminary checks maps back to an application result.
 
-Availability uses a targeted existence predicate for Confirmed bookings in the requested room, with strict half-open inequalities. History filtering is also delegated to the repository, while result ordering and DTO mapping happen in Application. No production adapter exists yet, so those outbound semantics are contracts tested with narrow doubles, not a validated database implementation. The [application guide](application-use-cases.md) documents exact result contracts, filtering, error precedence, and cancellation behavior. [ADR-005](decisions/ADR-005-application-use-cases.md) records port ownership and concurrency limits.
+Availability uses a targeted existence predicate for Confirmed bookings in the requested room, with strict half-open inequalities. History filtering is also delegated to the repository, while result ordering and DTO mapping happen in Application. Real SQLite adapter tests now validate those contracts independently of the application doubles. The [application guide](application-use-cases.md) documents exact result contracts, filtering, error precedence, and cancellation behavior. [ADR-005](decisions/ADR-005-application-use-cases.md) records port ownership and concurrency limits.
+
+## Persistence and transactions
+
+BookingDbContext maps only RoomRow and BookingRow, never domain entities. Explicit configurations define keys, required fields, CHECK constraints, a restrictive room foreign key, and history/confirmed-overlap indexes. Explicit mapping calls validated Domain Restore factories so historical and cancelled bookings retain identity/state without a current-time check. Queries use detached snapshots; cancellation uses a database UPDATE without tracking a mutable domain object.
+
+UTC boundaries are stored as 64-bit INTEGER .NET UTC ticks. Native integer predicates and ordering execute in SQL without losing the 100-nanosecond precision of DateTimeOffset. Original offsets are intentionally discarded, consistent with Domain normalization.
+
+SqliteBookingRepository.AddAsync owns its transaction: BEGIN IMMEDIATE acquires the SQLite writer before authoritative room/status and overlap reads. A confirmed conflict or ineligible room rolls back without inserting. A successful insert is saved and committed before Created is returned. Cancelled intervals do not block; exact adjacency is allowed. Busy/locked errors during this protected operation return Contended after finite provider waits; unrelated database failures and cancellation propagate. There is no application retry loop, process-local lock, or interval-boundary uniqueness substitute.
+
+The guarantee applies to writes through the repository, including independent connections and processes that use that protected operation. Direct SQL/DbContext booking inserts can bypass overlap protection and are unsupported for production reservations. Phase 4 tests exercise file-backed independent-writer races, persisted outcomes, failure after INSERT/before COMMIT, and retry after a failed cancellation. Repository writes reject ambient transactions and pending tracked changes rather than accidentally flushing unrelated state. See [persistence](persistence.md) and ADRs [006](decisions/ADR-006-persistence-models.md), [007](decisions/ADR-007-sqlite-timestamps.md), and [008](decisions/ADR-008-atomic-booking-writes.md).
 
 ## Host configuration
 
 The host registers ProblemDetails, health checks, and built-in OpenAPI generation. Exception handling and status-code pages produce standard error responses when content negotiation supports ProblemDetails. HTTPS redirection precedes endpoint execution. Development exposes `/openapi/v1.json` and Swagger UI at `/swagger`; other environments do not expose those routes. Host settings come from normal ASP.NET Core configuration providers. Swagger UI is the only additional runtime UI dependency; there is no second OpenAPI generator.
 
-Health does not currently appear as a business operation in OpenAPI. No room or booking endpoints, authentication, authorization, persistence, or migration code exists yet. Deployment-specific TLS termination, proxy trust, and dependency readiness checks need explicit design before deployment.
+Health does not currently appear as a business operation in OpenAPI. No room or booking endpoints, authentication, or authorization exists yet. Persistence registration and migrations are explicit and do not run during API startup. Deployment-specific TLS termination, proxy trust, and dependency readiness checks need explicit design before deployment.
 
 ## Testing strategy
 
 - Domain unit tests cover invariants, value equality, UTC normalization, inclusive duration limits, half-open overlap boundaries, activation, cancellation, and rejected operations without infrastructure dependencies.
 - Application unit tests exercise all six handlers through small repository doubles and a deterministic TimeProvider. They assert expected results, DTO snapshots, query filtering, room/status/conflict decisions, exact repository calls and arguments, token propagation, and exception propagation.
 - Integration smoke tests currently verify health, environment-specific documentation, redirection, and error formatting through the real API composition root.
-- Persistence integration tests will use isolated SQLite databases once adapters exist. Do not replace relational behavior with the EF in-memory provider for persistence correctness checks.
+- Persistence integration tests use real migrations and isolated temporary SQLite files, with independent connections/DbContexts for concurrency. They validate schema constraints, SQL predicates/order, mapping, persistence completion, rollback, contention, and cancellation. Do not replace relational behavior with the EF in-memory provider.
 - Future HTTP tests will exercise request validation, response contracts, and business outcome mapping.
 
 Domain unit tests use fixed DateTimeOffset inputs with tick-precision boundary assertions. Integration TestServer verifies pipeline behavior; a separate local Kestrel smoke check verifies actual host startup. Build, test, formatting, and reference checks are required before marking a phase complete.

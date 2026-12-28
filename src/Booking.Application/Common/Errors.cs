@@ -7,5 +7,7 @@ public static class Errors
     public static ApplicationError BookingNotFound { get; } = new(ErrorCode.BookingNotFound, "Booking was not found.");
     public static ApplicationError BookingConflict { get; } = new(ErrorCode.BookingConflict, "A confirmed booking overlaps the requested interval.");
 
+    public static ApplicationError StorageContention { get; } = new(ErrorCode.StorageContention, "Storage is busy; retry the operation later.");
+
     public static ApplicationError Validation(string message) => new(ErrorCode.Validation, message);
 }

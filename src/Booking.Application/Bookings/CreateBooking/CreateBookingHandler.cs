@@ -42,7 +42,15 @@ public sealed class CreateBookingHandler(IRoomRepository rooms, IBookingReposito
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        await bookings.AddAsync(booking, cancellationToken);
-        return Result<Guid>.Success(booking.Id);
+        BookingCreationOutcome outcome = await bookings.AddAsync(booking, cancellationToken);
+        return outcome switch
+        {
+            BookingCreationOutcome.Created => Result<Guid>.Success(booking.Id),
+            BookingCreationOutcome.Conflict => Result<Guid>.Failure(Errors.BookingConflict),
+            BookingCreationOutcome.RoomNotFound => Result<Guid>.Failure(Errors.RoomNotFound),
+            BookingCreationOutcome.RoomInactive => Result<Guid>.Failure(Errors.RoomInactive),
+            BookingCreationOutcome.Contended => Result<Guid>.Failure(Errors.StorageContention),
+            _ => throw new InvalidOperationException("Unknown booking creation outcome.")
+        };
     }
 }

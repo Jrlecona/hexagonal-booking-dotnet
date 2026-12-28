@@ -6,5 +6,6 @@ public enum ErrorCode
     RoomNotFound,
     RoomInactive,
     BookingNotFound,
-    BookingConflict
+    BookingConflict,
+    StorageContention
 }
