@@ -4,7 +4,7 @@ A learning-focused meeting room booking API and portfolio reference implementati
 
 ## Current status
 
-Phase 1 establishes the solution boundaries, host configuration, integration smoke tests, and architectural documentation. Only `/health` is implemented. Domain modeling, booking workflows, and persistence belong to later phases; this is not yet a usable booking service.
+Phase 1 provides the validated solution boundaries and API host. Phase 2 adds the framework-independent domain model: Room and Booking aggregates, immutable UTC TimeRange values, and tested business invariants and lifecycle behavior. Only `/health` is exposed by the API. Application booking workflows and persistence belong to later phases; this is not yet a usable booking service.
 
 ## Learning objectives
 
@@ -52,11 +52,13 @@ tests/
   Booking.IntegrationTests/
 docs/
   architecture.md
+  domain-model.md
   roadmap.md
   decisions/
     ADR-001-hexagonal-architecture.md
     ADR-002-technology-stack.md
     ADR-003-explicit-cqrs.md
+    ADR-004-domain-model.md
 ```
 
 ## Prerequisites
@@ -101,8 +103,8 @@ dotnet format HexagonalBooking.slnx --verify-no-changes --no-restore
 
 Integration tests host the actual API through `WebApplicationFactory`, verifying health in Development and Production, development documentation, production documentation exclusion, HTTPS redirection, and ProblemDetails for unknown routes. TestServer uses in-process requests and requires no trusted certificate or database.
 
-Booking.UnitTests intentionally has no tests until domain behavior or application use cases exist. No placeholder passing tests are retained. See the [roadmap](docs/roadmap.md) for completed validation and remaining work.
+Booking.UnitTests covers room validation and activation, booking creation and cancellation, TimeRange equality and UTC normalization, inclusive duration limits, and half-open overlap boundaries. Tests pass fixed current-time values explicitly and use no system clock, host, or database. See the [domain model](docs/domain-model.md) for business rules and the [roadmap](docs/roadmap.md) for completed validation and remaining work.
 
 ## Further reading
 
-Read the [architecture guide](docs/architecture.md), [roadmap](docs/roadmap.md), and [architecture decisions](docs/decisions/ADR-001-hexagonal-architecture.md). [AGENTS.md](AGENTS.md) defines the development rules and Definition of Done.
+Read the [architecture guide](docs/architecture.md), [domain model](docs/domain-model.md), [roadmap](docs/roadmap.md), and [architecture decisions](docs/decisions/ADR-001-hexagonal-architecture.md). [AGENTS.md](AGENTS.md) defines the development rules and Definition of Done.
