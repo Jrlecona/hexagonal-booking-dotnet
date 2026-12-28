@@ -1,0 +1,80 @@
+# Architecture
+
+## Purpose and boundaries
+
+Hexagonal Architecture separates the application core from the mechanisms used to invoke it and persist its state. Ports describe interactions required or offered by the core. Adapters translate HTTP, database, or external service protocols into those interactions. Dependencies point toward the core so business rules can be exercised without a web server or database.
+
+Phase 1 creates these boundaries but deliberately leaves Domain, Application, and Infrastructure without implementation types. Ports and adapters will be introduced alongside concrete use cases. Empty layers do not require marker classes or empty dependency injection extensions.
+
+## Project responsibilities
+
+| Project | Responsibility | Allowed direct project references |
+| --- | --- | --- |
+| Booking.Domain | Entities, value objects, aggregates, invariants, domain behavior in Phase 2 | None |
+| Booking.Application | Explicit commands, queries, use cases, and outbound ports in Phase 3 | Domain |
+| Booking.Infrastructure | Persistence and external service adapters in Phase 4 | Application, Domain |
+| Booking.Api | Minimal API endpoints, HTTP mapping, configuration, DI composition root | Application, Infrastructure |
+| Booking.UnitTests | Domain and application behavior without host or real persistence | Domain, Application |
+| Booking.IntegrationTests | Real API host and adapter integration | API; additional adapters only as needed later |
+
+Domain must not depend on ASP.NET Core, EF Core, DI containers, database drivers, or infrastructure packages. Application must not depend on API or Infrastructure. API must not bypass use cases to access persistence. The API's Infrastructure reference exists for composition, not to put business behavior in endpoints. Avoid circular dependencies and unnecessary shared projects.
+
+## Ports and adapters
+
+- **Inbound ports:** explicit application use-case methods and their request/result contracts. Interfaces are optional when a concrete service provides a sufficient boundary.
+- **Inbound adapter:** Minimal API endpoint handlers translate HTTP input into use-case requests, pass cancellation tokens, and map outcomes into HTTP responses.
+- **Outbound ports:** interfaces owned by Application for required persistence or external capabilities. Add them only when a use case needs them; no generic repository framework.
+- **Outbound adapters:** Infrastructure implements those ports using EF Core/SQLite or external services. Persistence configuration stays outside the core.
+- **Composition root:** API registers concrete adapters against core-owned interfaces with built-in .NET dependency injection. No service locator inside business logic.
+
+## Dependency diagram
+
+Arrows below represent compile-time project references, not runtime call direction. Persistence is planned and is not installed in Phase 1.
+
+```mermaid
+flowchart TD
+    HTTP[HTTP clients] -. runtime requests .-> API[Booking.Api: inbound adapter and composition root]
+    API --> APP[Booking.Application: use cases and ports]
+    API --> INFRA[Booking.Infrastructure: outbound adapters]
+    APP --> DOMAIN[Booking.Domain: business rules]
+    INFRA --> APP
+    INFRA --> DOMAIN
+    INFRA -. future persistence .-> DB[(SQLite via EF Core)]
+    UNIT[Booking.UnitTests] --> APP
+    UNIT --> DOMAIN
+    INTEGRATION[Booking.IntegrationTests] --> API
+```
+
+## Expected request execution flow
+
+For future business endpoints:
+
+1. A Minimal API handler receives and binds the HTTP request.
+2. The handler invokes the appropriate application command or query use case.
+3. The use case coordinates domain behavior and calls outbound ports as needed.
+4. Infrastructure adapters perform persistence or external operations and return results through the port contract.
+5. The use case returns an application result; the HTTP adapter maps it to a response or ProblemDetails.
+
+Commands change state; queries return data without mutation. No MediatR, message bus, or separate read database is required. Domain encapsulation must enforce business invariants; HTTP validation alone is insufficient.
+
+The current `/health` endpoint uses built-in health checks and runs independently of the future business flow. With no registered dependency checks, it reports only that the process can respond.
+
+## Host configuration
+
+The host registers ProblemDetails, health checks, and built-in OpenAPI generation. Exception handling and status-code pages produce standard error responses when content negotiation supports ProblemDetails. HTTPS redirection precedes endpoint execution. Development exposes `/openapi/v1.json` and Swagger UI at `/swagger`; other environments do not expose those routes. Host settings come from normal ASP.NET Core configuration providers. Swagger UI is the only additional runtime UI dependency; there is no second OpenAPI generator.
+
+Health does not currently appear as a business operation in OpenAPI. No room or booking endpoints, authentication, authorization, persistence, or migration code exists yet. Deployment-specific TLS termination, proxy trust, and dependency readiness checks need explicit design before deployment.
+
+## Testing strategy
+
+- Domain unit tests will cover invariants, valid transitions, and rejected operations without infrastructure dependencies.
+- Application unit tests will exercise use cases through small test doubles for outbound ports.
+- Integration smoke tests currently verify health, environment-specific documentation, redirection, and error formatting through the real API composition root.
+- Persistence integration tests will use isolated SQLite databases once adapters exist. Do not replace relational behavior with the EF in-memory provider for persistence correctness checks.
+- Future HTTP tests will exercise request validation, response contracts, and business outcome mapping.
+
+The unit-test project is intentionally empty in Phase 1. Integration TestServer verifies pipeline behavior; a separate local Kestrel smoke check verifies actual host startup. Build, test, formatting, and reference checks are required before marking a phase complete.
+
+## Constraints
+
+Use English for code and documentation. Keep behavior explicit and apply SOLID, KISS, DRY, and YAGNI. Prefer constructor injection and asynchronous I/O with cancellation tokens when those operations are introduced. Avoid generic repository frameworks, speculative abstractions, framework attributes on domain types, and persistence entities leaking into HTTP contracts. Update the relevant documentation and add an ADR when an established boundary or technology decision changes.

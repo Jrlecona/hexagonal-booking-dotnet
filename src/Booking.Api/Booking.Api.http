@@ -1,0 +1,11 @@
+@Booking.Api_HostAddress = https://localhost:7080
+
+GET {{Booking.Api_HostAddress}}/health
+Accept: text/plain
+
+###
+
+GET {{Booking.Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
