@@ -49,8 +49,81 @@ Update README, architecture, and roadmap when behavior or setup changes. Check r
 
 ## Security and configuration
 
-Never commit secrets, credentials, production connection strings, local databases, or generated artifacts. Use environment variables or local .NET user secrets for sensitive configuration. Keep OpenAPI and Swagger UI restricted to Development. Preserve HTTPS redirection and ProblemDetails without exposing sensitive exception details. Design authentication/authorization and proxy trust explicitly when requested; do not silently introduce them. No automatic commits, pushes, deployment, or external messages.
+Never commit secrets, credentials, production connection strings, local databases, or generated artifacts. Use environment variables or local .NET user secrets for sensitive configuration. Keep OpenAPI and Swagger UI restricted to Development. Preserve HTTPS redirection and ProblemDetails without exposing sensitive exception details. Design authentication/authorization and proxy trust explicitly when requested; do not silently introduce them. Do not deploy or send external messages without explicit user authorization. Git actions follow the authorization rules below.
+
+## Git workflow
+
+- Follow GitHub Flow using `main` as the stable default branch.
+- Keep `main` compilable, tested, and free of unfinished functionality.
+- Use short-lived feature branches for roadmap phases and independent tasks.
+- Start new branches from the latest version of `main`.
+- Use pull requests to integrate completed and validated changes into `main`.
+- Prefer squash merging to maintain a clean and meaningful commit history.
+- Delete completed feature branches after their pull requests have been merged.
+- Do not introduce a separate `develop` branch or GitFlow strategy.
+
+These workflow steps remain subject to the explicit authorization requirements in Commit and pull request conventions.
+
+## Branch naming conventions
+
+Use lowercase, descriptive, kebab-case branch names with the following prefixes:
+
+- `feature/`: New functionality or roadmap phases.
+- `fix/`: Bug fixes.
+- `refactor/`: Internal improvements without behavior changes.
+- `docs/`: Documentation changes.
+- `test/`: Testing improvements.
+- `chore/`: Maintenance, tooling, or configuration changes.
+
+Roadmap phase branches:
+
+- `feature/phase-1-foundation`
+- `feature/phase-2-domain-modeling`
+- `feature/phase-3-application`
+- `feature/phase-4-persistence`
+- `feature/phase-5-api`
+- `feature/phase-6-hardening`
+
+Phase 1 establishes the initial `main` baseline.
+
+## Git pre-task verification
+
+Before starting any repository-changing task:
+
+1. Inspect the current branch using `git branch --show-current`.
+2. Inspect the working tree using `git status --short`.
+3. Verify that the current branch matches the requested task or roadmap phase.
+4. Identify unrelated uncommitted changes and preserve them.
+5. If the current branch is `main` or does not match the requested task, stop before editing and recommend the appropriate branch.
+6. If a new branch is required, provide the necessary Git commands or request explicit authorization to create it.
+
+Never silently switch branches, discard changes, or overwrite existing work.
+
+## Commit and pull request conventions
+
+Follow Conventional Commits when suggesting commit messages:
+
+- `feat:`
+- `fix:`
+- `refactor:`
+- `docs:`
+- `test:`
+- `chore:`
+
+Keep commits focused and descriptive.
+
+When completing a task, include:
+
+- Current branch.
+- Suggested commit message.
+- Suggested pull request title.
+- Summary of changes, files affected, and architectural decisions.
+- Validation results, including build, test, and runtime checks where relevant.
+- Assumptions, known limitations, or unresolved issues.
+- Recommended next steps.
+
+Do not automatically create or switch branches, commit, push, create pull requests, merge, delete branches, rebase, or rewrite Git history without explicit user authorization.
 
 ## Definition of Done and implementation report
 
-A change is complete when requested behavior is implemented within scope, architecture rules hold, relevant tests pass, formatting is consistent, documentation and roadmap reflect actual results, and no unrelated changes or secrets are present. Report the change summary, files affected, architectural decisions, build/test/runtime results, assumptions or unresolved issues, and recommended next steps. Leave changes ready for review; do not commit or push unless explicitly requested.
+A change is complete when requested behavior is implemented within scope, architecture rules hold, relevant tests pass, formatting is consistent, documentation and roadmap reflect actual results, and no unrelated changes or secrets are present. Follow the reporting and authorization requirements in Commit and pull request conventions. Leave changes ready for review.
