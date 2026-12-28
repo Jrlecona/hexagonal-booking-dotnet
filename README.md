@@ -4,7 +4,7 @@ A learning-focused meeting room booking API and portfolio reference implementati
 
 ## Current status
 
-Phase 1 provides the validated solution boundaries and API host. Phase 2 adds the framework-independent domain model: Room and Booking aggregates, immutable UTC TimeRange values, and tested business invariants and lifecycle behavior. Only `/health` is exposed by the API. Application booking workflows and persistence belong to later phases; this is not yet a usable booking service.
+Phases 1–2 provide the validated API foundation and encapsulated domain model. Phase 3 adds explicit room and booking commands/queries, application-owned repository ports, DTOs, typed business results, deterministic TimeProvider orchestration, and application tests. Only `/health` is exposed by the API. Production repository adapters, transactional persistence, and business HTTP endpoints belong to later phases; this is not yet a usable booking service.
 
 ## Learning objectives
 
@@ -30,7 +30,7 @@ Phase 1 provides the validated solution boundaries and API host. Phase 2 adds th
 
 The application core consists of Domain and Application. HTTP is an inbound adapter; Infrastructure will provide outbound adapters. API is the composition root and will register application services and infrastructure implementations with built-in DI as they are introduced.
 
-Direct project references point inward: Application → Domain; Infrastructure → Application and Domain; API → Application and Infrastructure. Domain has no project or framework package references. No ports, handlers, or persistence types are introduced before their use cases exist.
+Direct project references point inward: Application → Domain; Infrastructure → Application and Domain; API → Application and Infrastructure. Domain has no project or framework package references. Application now owns the six implemented use-case handlers and the room/booking repository interfaces they require. Infrastructure remains empty until the persistence phase; handlers are not yet wired into the HTTP host.
 
 ## Solution structure
 
@@ -52,6 +52,7 @@ tests/
   Booking.IntegrationTests/
 docs/
   architecture.md
+  application-use-cases.md
   domain-model.md
   roadmap.md
   decisions/
@@ -59,6 +60,7 @@ docs/
     ADR-002-technology-stack.md
     ADR-003-explicit-cqrs.md
     ADR-004-domain-model.md
+    ADR-005-application-use-cases.md
 ```
 
 ## Prerequisites
@@ -66,7 +68,7 @@ docs/
 - .NET SDK 10.0.404 or a newer patch in its 10.0.4xx feature band, as defined by `global.json`.
 - NuGet connectivity for the initial restore.
 - A trusted ASP.NET Core development certificate for the HTTPS profile.
-- An editor with .NET 10 support; no database server is required in Phase 1.
+- An editor with .NET 10 support; no database server is required through Phase 3.
 
 ## Build and run locally
 
@@ -103,8 +105,8 @@ dotnet format HexagonalBooking.slnx --verify-no-changes --no-restore
 
 Integration tests host the actual API through `WebApplicationFactory`, verifying health in Development and Production, development documentation, production documentation exclusion, HTTPS redirection, and ProblemDetails for unknown routes. TestServer uses in-process requests and requires no trusted certificate or database.
 
-Booking.UnitTests covers room validation and activation, booking creation and cancellation, TimeRange equality and UTC normalization, inclusive duration limits, and half-open overlap boundaries. Tests pass fixed current-time values explicitly and use no system clock, host, or database. See the [domain model](docs/domain-model.md) for business rules and the [roadmap](docs/roadmap.md) for completed validation and remaining work.
+Booking.UnitTests covers room validation and activation, booking creation and cancellation, TimeRange equality and UTC normalization, inclusive duration limits, and half-open overlap boundaries. Application tests additionally cover all six use cases, expected failures, targeted overlap checks, DTO snapshots, repository interactions, cancellation propagation, and unexpected adapter failures. They use narrow test-only repository doubles and a deterministic TimeProvider without new packages. Core tests use no system clock, host, or database. See the [domain model](docs/domain-model.md) for business rules and the [roadmap](docs/roadmap.md) for completed validation and remaining work.
 
 ## Further reading
 
-Read the [architecture guide](docs/architecture.md), [domain model](docs/domain-model.md), [roadmap](docs/roadmap.md), and [architecture decisions](docs/decisions/ADR-001-hexagonal-architecture.md). [AGENTS.md](AGENTS.md) defines the development rules and Definition of Done.
+Read the [architecture guide](docs/architecture.md), [domain model](docs/domain-model.md), [application use cases](docs/application-use-cases.md), [roadmap](docs/roadmap.md), and [architecture decisions](docs/decisions/ADR-001-hexagonal-architecture.md). [AGENTS.md](AGENTS.md) defines the development rules and Definition of Done.

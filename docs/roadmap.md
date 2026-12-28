@@ -48,11 +48,26 @@ Validated on 2026-12-28 with SDK 10.0.404:
 
 ## Phase 3 — Application Use Cases
 
-- [ ] Define explicit room and booking command/query contracts.
-- [ ] Implement use cases without MediatR.
-- [ ] Introduce only the outbound ports required by those use cases.
-- [ ] Define failure results and cancellation behavior.
-- [ ] Unit test orchestration, rejected operations, and port interactions.
+- [x] Define explicit room and booking command/query contracts.
+- [x] Implement use cases without MediatR.
+- [x] Introduce only the outbound ports required by those use cases.
+- [x] Define failure results and cancellation behavior.
+- [x] Unit test orchestration, rejected operations, and port interactions.
+
+Validated on 2026-12-28 with SDK 10.0.404:
+
+- Implemented CreateRoom, CreateBooking, CancelBooking, GetRooms, GetBookingsByRoom, and CheckRoomAvailability with explicit command/query records and concrete asynchronous handlers.
+- Added only the consumed application-owned room/booking repository operations, including targeted confirmed-overlap detection and filtered booking history. No production adapter or new dependency was introduced.
+- Added DTO snapshots, typed business results/errors, built-in TimeProvider orchestration, and CancellationToken propagation. Documented query interval/filter semantics and expected error precedence.
+- `dotnet restore HexagonalBooking.slnx` succeeded.
+- `dotnet build HexagonalBooking.slnx --no-restore` succeeded with zero warnings and errors.
+- `dotnet test HexagonalBooking.slnx --no-build` passed 92 application tests, all 58 existing domain tests, and all seven API integration tests (157 total, none failed or skipped).
+- `dotnet format HexagonalBooking.slnx --verify-no-changes --no-restore` and `git diff --check` passed.
+- Verified all six reference sets, no framework/package references in Domain or Application, no direct wall-clock reads in Application, and valid local documentation links.
+- Existing Domain, API, Infrastructure, domain/integration tests, project files, and shared build configuration remain unchanged. Business HTTP endpoints and production handler registration remain for later phases.
+- Sandboxed restore/build processes stalled; they were stopped, and all required validation commands completed successfully with approved execution outside the sandbox.
+- Updated architecture, README, and domain guidance; documented contracts and deferred concurrency enforcement in the [application guide](application-use-cases.md) and [ADR-005](decisions/ADR-005-application-use-cases.md).
+- Application availability checks are advisory under concurrency. Transactional reservation protection, actual adapter contract tests, and database behavior remain for Phase 4. No Phase 4 implementation, commit, push, or merge was performed.
 
 ## Phase 4 — Infrastructure & Persistence
 
