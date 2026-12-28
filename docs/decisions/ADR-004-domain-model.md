@@ -21,3 +21,7 @@ Phase 2 needs encapsulated room and booking behavior that can be tested without 
 ## Consequences
 
 Local invariants and lifecycle transitions are enforceable without external dependencies, and fixed time inputs make boundary tests repeatable. UTC equality avoids offset-dependent comparison errors. Factories cannot guarantee global uniqueness of room names or prevent conflicting bookings across aggregates; later use cases and storage must enforce those policies atomically. A successful Booking.Create is not a persisted reservation. Future persistence mappings must preserve encapsulation and UTC precision without adding framework attributes to Domain. Cancellation policies or mutation operations beyond these rules require explicit requirements and tests.
+
+## Phase 3 implementation
+
+Application now orchestrates the room and overlap checks deferred by this decision, without changing the domain model or its exception-based factory validation. CreateBooking supplies time using the built-in TimeProvider. Transactional concurrent booking protection remains deferred to Phase 4, as detailed in [ADR-005](ADR-005-application-use-cases.md).

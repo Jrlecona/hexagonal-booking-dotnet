@@ -4,14 +4,14 @@
 
 Hexagonal Architecture separates the application core from the mechanisms used to invoke it and persist its state. Ports describe interactions required or offered by the core. Adapters translate HTTP, database, or external service protocols into those interactions. Dependencies point toward the core so business rules can be exercised without a web server or database.
 
-Phase 1 created these boundaries. Phase 2 populates Domain with Room and Booking aggregate roots, BookingStatus, and an immutable TimeRange value object. Application and Infrastructure remain without implementation types; ports and adapters will be introduced alongside concrete use cases. Empty layers do not require marker classes or empty dependency injection extensions.
+Phase 1 created these boundaries. Phase 2 populates Domain with Room and Booking aggregate roots, BookingStatus, and an immutable TimeRange value object. Phase 3 adds explicit commands/queries and handlers in Application, together with the outbound repository ports required by those use cases. Infrastructure remains without implementation types until Phase 4. Empty layers do not require marker classes or empty dependency injection extensions.
 
 ## Project responsibilities
 
 | Project | Responsibility | Allowed direct project references |
 | --- | --- | --- |
 | Booking.Domain | Room and Booking aggregates, TimeRange, invariants, and lifecycle behavior | None |
-| Booking.Application | Explicit commands, queries, use cases, and outbound ports in Phase 3 | Domain |
+| Booking.Application | Six explicit command/query handlers, repository ports, results, and DTOs | Domain |
 | Booking.Infrastructure | Persistence and external service adapters in Phase 4 | Application, Domain |
 | Booking.Api | Minimal API endpoints, HTTP mapping, configuration, DI composition root | Application, Infrastructure |
 | Booking.UnitTests | Domain and application behavior without host or real persistence | Domain, Application |
@@ -21,9 +21,9 @@ Domain must not depend on ASP.NET Core, EF Core, DI containers, database drivers
 
 ## Ports and adapters
 
-- **Inbound ports:** explicit application use-case methods and their request/result contracts. Interfaces are optional when a concrete service provides a sufficient boundary.
+- **Inbound ports:** explicit command/query records and the public HandleAsync methods on concrete application handlers. No generic handler interface, dispatcher, or mediator is needed; future HTTP adapters will inject these handlers directly.
 - **Inbound adapter:** Minimal API endpoint handlers translate HTTP input into use-case requests, pass cancellation tokens, and map outcomes into HTTP responses.
-- **Outbound ports:** interfaces owned by Application for required persistence or external capabilities. Add them only when a use case needs them; no generic repository framework.
+- **Outbound ports:** Application owns IRoomRepository and IBookingRepository next to their respective features. Their operations cover only implemented lookups, additions, booking updates, filtered history, and a targeted confirmed-overlap check. There is no generic repository framework.
 - **Outbound adapters:** Infrastructure implements those ports using EF Core/SQLite or external services. Persistence configuration stays outside the core.
 - **Composition root:** API registers concrete adapters against core-owned interfaces with built-in .NET dependency injection. No service locator inside business logic.
 
@@ -63,7 +63,17 @@ The current `/health` endpoint uses built-in health checks and runs independentl
 
 Room and Booking are independent aggregate roots with generated Guid identities. Booking stores only RoomId, with no Room navigation or aggregate-owned booking collection. Private constructors and explicit factories protect creation; lifecycle methods control activation and cancellation. TimeRange is a sealed record with get-only UTC boundaries and value equality. Booking owns duration and no-past-start validation, using an explicit current-time argument. Domain uses standard argument exceptions for invalid factory inputs without HTTP or persistence concerns.
 
-A confirmed booking blocks a requested interval only when its half-open range overlaps; a cancelled booking never blocks it. This local predicate does not establish room availability or protect against other bookings. Application use cases must enforce room existence, active status, availability, and cross-aggregate conflicts; persistence must provide transactional protection against concurrent bookings. Deactivating a room does not mutate independent bookings. See the [domain model](domain-model.md) and [ADR-004](decisions/ADR-004-domain-model.md) for exact rules and assumptions.
+A confirmed booking blocks a requested interval only when its half-open range overlaps; a cancelled booking never blocks it. This local predicate does not establish room availability or protect against other bookings. Application handlers now check room existence, active status, and confirmed overlaps through application-owned ports. These checks are advisory across concurrent requests; Phase 4 persistence must provide transactional protection against conflicting writes. Deactivating a room does not mutate independent bookings. See the [domain model](domain-model.md) and [ADR-004](decisions/ADR-004-domain-model.md) for exact rules and assumptions.
+
+## Application orchestration
+
+Application is organized by Rooms and Bookings, with command/query subfolders. Commands are CreateRoom, CreateBooking, and CancelBooking. Queries are GetRooms, GetBookingsByRoom, and CheckRoomAvailability. Handlers return Result values containing identifiers or application DTOs; they never expose mutable aggregates through inbound contracts. BookingStatus is reused as a domain enum in BookingDto.
+
+Domain factories continue to throw argument exceptions for invalid inputs. Handlers translate those exceptions only around factory calls into typed Validation results. Missing aggregates, inactive rooms, and booking conflicts have separate error codes. Repository failures, clock failures, cancellation, and programming errors propagate as exceptions; no HTTP status codes appear in Application.
+
+CreateBooking takes the built-in TimeProvider by constructor, samples GetUtcNow once per invocation, and passes that instant into the existing domain factory before any repository call. Repository operations are asynchronous and receive the caller's CancellationToken. CreateRoom/Booking adds and CancelBooking updates await explicit persistence operations; no speculative unit-of-work abstraction is introduced.
+
+Availability uses a targeted existence predicate for Confirmed bookings in the requested room, with strict half-open inequalities. History filtering is also delegated to the repository, while result ordering and DTO mapping happen in Application. No production adapter exists yet, so those outbound semantics are contracts tested with narrow doubles, not a validated database implementation. The [application guide](application-use-cases.md) documents exact result contracts, filtering, error precedence, and cancellation behavior. [ADR-005](decisions/ADR-005-application-use-cases.md) records port ownership and concurrency limits.
 
 ## Host configuration
 
@@ -74,7 +84,7 @@ Health does not currently appear as a business operation in OpenAPI. No room or 
 ## Testing strategy
 
 - Domain unit tests cover invariants, value equality, UTC normalization, inclusive duration limits, half-open overlap boundaries, activation, cancellation, and rejected operations without infrastructure dependencies.
-- Application unit tests will exercise use cases through small test doubles for outbound ports.
+- Application unit tests exercise all six handlers through small repository doubles and a deterministic TimeProvider. They assert expected results, DTO snapshots, query filtering, room/status/conflict decisions, exact repository calls and arguments, token propagation, and exception propagation.
 - Integration smoke tests currently verify health, environment-specific documentation, redirection, and error formatting through the real API composition root.
 - Persistence integration tests will use isolated SQLite databases once adapters exist. Do not replace relational behavior with the EF in-memory provider for persistence correctness checks.
 - Future HTTP tests will exercise request validation, response contracts, and business outcome mapping.

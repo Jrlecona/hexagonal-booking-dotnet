@@ -30,14 +30,14 @@ Booking stores only the room identifier and the immutable interval, keeping its 
 
 ## Determinism and invalid input
 
-Time-dependent creation uses the supplied currentTime, never DateTime.Now, DateTime.UtcNow, or a system clock. Future application use cases must obtain a trusted current instant and pass it explicitly. DateTimeOffset comparisons use absolute instants, including when currentTime has a nonzero offset. Generated aggregate identities remain unique identifiers rather than deterministic test values.
+Time-dependent creation uses the supplied currentTime, never DateTime.Now, DateTime.UtcNow, or a system clock. CreateBooking now obtains a current instant through the injected TimeProvider and passes it explicitly; no clock abstraction or clock reads were added to Domain. DateTimeOffset comparisons use absolute instants, including when currentTime has a nonzero offset. Generated aggregate identities remain unique identifiers rather than deterministic test values.
 
 Factories and interval methods reject invalid arguments with standard ArgumentException-derived exceptions. These exceptions do not imply HTTP status codes; transport mapping belongs to later adapters. No custom exception hierarchy or clock abstraction is needed for this phase.
 
-## Deferred cross-aggregate and concurrency rules
+## Cross-aggregate orchestration and deferred concurrency protection
 
-A syntactically valid RoomId does not establish that a room exists or is active. Creating a Booking does not read a room or existing bookings and does not reserve storage. Application use cases in Phase 3 must orchestrate room existence, active-room eligibility, availability, and cross-aggregate conflict checks through the ports those use cases require. Cancelled bookings must be excluded from blocking availability in both domain evaluation and later persistence queries.
+A syntactically valid RoomId does not establish that a room exists or is active. Creating a Booking does not read a room or existing bookings and does not reserve storage. Phase 3 application handlers now orchestrate room existence, active-room eligibility, availability, and cross-aggregate conflict checks through application-owned repository ports. The targeted overlap operation explicitly excludes Cancelled bookings. Phase 4 adapters must implement that contract correctly; no production repository exists yet. See the [application guide](application-use-cases.md) for query and error semantics.
 
-Phase 4 must implement transactional persistence and concurrent booking protection. A read-then-create availability check alone can race when two requests observe the same free interval. The exact SQLite locking/transaction strategy and conflict mapping must be designed and tested there. Phase 2 makes no concurrency guarantee, and its local overlap predicate is not a database constraint.
+Phase 4 must implement transactional persistence and concurrent booking protection. A read-then-create availability check alone can race when two requests observe the same free interval. The exact SQLite locking/transaction strategy and conflict mapping must be designed and tested there. Neither the domain predicate nor the Phase 3 read-then-create orchestration provides a concurrency guarantee or a database constraint.
 
 Deactivating a room does not cancel its existing bookings. Any policy to coordinate those independent aggregates requires a later explicit use case. Room time zones, opening hours, attendee counts, recurring bookings, and globally unique room names are outside the current rules.

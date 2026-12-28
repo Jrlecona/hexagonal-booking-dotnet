@@ -14,3 +14,7 @@ Separate commands that change state from queries that read state. Implement expl
 ## Consequences
 
 Control flow is visible and use cases remain easy to test. Some explicit registration and invocation code is expected. Cross-cutting concerns can use normal composition or decorators if justified later. Any future mediator or messaging dependency requires a new architectural decision describing the concrete benefit. Phase 1 contains no command/query handlers.
+
+## Phase 3 implementation
+
+The six use cases now have explicit command/query records and concrete HandleAsync handlers, organized by Rooms and Bookings. No handler dispatch framework or generic base handler was needed. [ADR-005](ADR-005-application-use-cases.md) records the implemented outbound ports, result/error semantics, deterministic time, and concurrency limitations.
