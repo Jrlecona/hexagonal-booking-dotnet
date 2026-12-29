@@ -1,6 +1,6 @@
 # SQLite persistence
 
-Phase 4 implements Application-owned Room and Booking repository ports in Infrastructure. EF Core and SQLite dependencies remain outside Domain and Application. The API keeps its previous routes and startup behavior; business wiring is deferred to Phase 5.
+Phase 4 implements Application-owned Room and Booking repository ports in Infrastructure. EF Core and SQLite dependencies remain outside Domain and Application. Phase 5 wires the handlers and adapters into the API while preserving health, HTTPS redirection, and development-only documentation. Normal startup still never migrates a database.
 
 ## Configuration and migrations
 
@@ -22,7 +22,7 @@ dotnet ef database update --project src/Booking.Infrastructure --startup-project
 
 To generate a later schema change, use `dotnet ef migrations add DescriptiveName --project src/Booking.Infrastructure --startup-project src/Booking.Infrastructure --output-dir Persistence/Migrations`, review the SQL/schema consequences, and test on a clean database. Keep migrations and the snapshot in source control; never commit local .db files or SQLite journals. Use migrations, not EnsureCreated, for these databases. Run migrations as an explicit maintenance step, not automatically in a request or during API startup.
 
-`services.AddBookingInfrastructure(connectionString)` registers scoped BookingDbContext, IRoomRepository/SqliteRoomRepository, and IBookingRepository/SqliteBookingRepository. It enables foreign keys and configures a finite two-second timeout for SQLite internal transaction commands and EF commands, overriding connection-string timeout values. It does not open/migrate a database or register business endpoints. Future HTTP composition will supply its connection string through normal configuration. A manually constructed DbContext must likewise enable foreign keys and finite command/connection timeouts; do not configure zero (unbounded) timeouts.
+`services.AddBookingInfrastructure(connectionString)` registers scoped BookingDbContext, IRoomRepository/SqliteRoomRepository, and IBookingRepository/SqliteBookingRepository. It enables foreign keys and configures a finite two-second timeout for SQLite internal transaction commands and EF commands, overriding connection-string timeout values. It does not open/migrate a database or register business endpoints. HTTP composition now supplies ConnectionStrings:Booking through standard .NET configuration (environment key ConnectionStrings__Booking). Because API and EF tooling may use different working directories, prefer an absolute database path and pass the same connection string to dotnet-ef --connection; BOOKING_CONNECTION_STRING remains the separate design-time factory setting. A manually constructed DbContext must likewise enable foreign keys and finite command/connection timeouts; do not configure zero (unbounded) timeouts.
 
 ## Separate persistence models and rehydration
 
@@ -69,7 +69,7 @@ The guarantee applies to reservation writes through SqliteBookingRepository.AddA
 
 ## Contention, cancellation, and technical failure
 
-The protected add operation classifies only SQLite BUSY/LOCKED (primary codes 5/6) as Contended, which CreateBooking maps to StorageContention. That is distinct from Conflict/BookingConflict. Eligibility outcomes map to the existing room errors. Other exceptions, including key/constraint failures, propagate as technical errors. Other repository methods retain normal provider error behavior; no HTTP status mapping is introduced.
+The protected add operation classifies only SQLite BUSY/LOCKED (primary codes 5/6) as Contended, which CreateBooking maps to StorageContention. That is distinct from Conflict/BookingConflict. Eligibility outcomes map to the existing room errors. Other exceptions, including key/constraint failures, propagate as technical errors. Phase 5 adds a narrow correction for other repository operations: SQLite BUSY/LOCKED faults become Application-owned StorageContentionException, while all other provider failures retain their existing behavior. API maps that fault to the existing StorageContention code/503. This changes no transaction, overlap, persistence, or domain rule and keeps provider types out of API.
 
 Microsoft.Data.Sqlite retries busy/locked access internally up to its finite configured timeout. No additional retries are added here. The two-second bound is per provider command/transaction attempt, not a hard end-to-end request deadline. SQLite's async APIs perform synchronous database work: a CancellationToken cannot interrupt every native lock wait immediately. The adapter checks cancellation after acquisition and before commit, and on contention before returning a typed outcome; cancellation may therefore be observed after the bounded wait.
 
@@ -81,4 +81,8 @@ Integration tests migrate isolated temporary file-backed databases and use real 
 
 Concurrency tests synchronize the start of two independent connections/DbContexts, assert only one overlapping confirmed insertion commits, and verify stored rows. Non-overlapping/adjacent attempts both commit. A separately held immediate writer forces a bounded contention outcome and exercises cancellation while waiting. These are database locks, not safety supplied by the test start barrier.
 
-SQLite remains a single-writer database; no throughput, cross-database, network-filesystem, distributed transaction, or disaster-recovery guarantees are implied. Business HTTP routes, runtime host registration, authentication, and deployment are outside Phase 4.
+SQLite remains a single-writer database; no throughput, cross-database, network-filesystem, distributed transaction, or disaster-recovery guarantees are implied. Business HTTP routes and runtime host registration are implemented in Phase 5. Authentication and deployment remain outside scope.
+
+## HTTP integration verification
+
+The HTTP suite uses isolated migrated SQLite files and the same infrastructure registration. ConnectionStrings:Booking is overridden before minimal-host composition (UseSetting in WebApplicationFactory); no repository is mocked. Scoped context/connection identities are recorded to verify concurrent requests use separate instances. Contention tests cover protected creation, room creation, cancellation, and reads. The read-contention case selects rollback-journal mode in its isolated test database because WAL intentionally permits reads during a writer transaction; production journal settings are not changed. The API usage guide documents the explicit initialization/run workflow.

@@ -26,3 +26,7 @@ This guarantee requires the protected repository operation and supported connect
 ## References
 
 [Microsoft.Data.Sqlite transactions](https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/transactions), [busy/locked handling and timeouts](https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/database-errors), and [SQLite asynchronous limitations](https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/async).
+
+## Phase 5 implementation
+
+The HTTP adapter now exposes the six use cases and maps typed application errors/outcomes centrally. The protected booking transaction remains unchanged. Other SQLite operations translate only busy/locked faults into Application-owned StorageContentionException so HTTP can return 503 consistently without provider coupling. Other failures and cancellation still propagate. [ADR-009](ADR-009-http-adapter.md) records HTTP contracts, error mapping, and explicit initialization policy.

@@ -27,3 +27,7 @@ Domain exceptions and application results coexist at a deliberate boundary. DTO 
 ## Phase 4 implementation
 
 Infrastructure now implements the SQLite ports, migrations, separate persistence entities, and atomic booking creation. Domain gains validated Restore factories without framework dependencies. The refined booking write contract distinguishes authoritative conflicts, room eligibility failures, and bounded storage contention. See ADRs [006](ADR-006-persistence-models.md), [007](ADR-007-sqlite-timestamps.md), and [008](ADR-008-atomic-booking-writes.md) for the persistence and transaction decisions. Earlier phase descriptions above remain historical context.
+
+## Phase 5 implementation
+
+The HTTP adapter now exposes the six use cases and maps typed application errors/outcomes centrally. The protected booking transaction remains unchanged. Other SQLite operations translate only busy/locked faults into Application-owned StorageContentionException so HTTP can return 503 consistently without provider coupling. Other failures and cancellation still propagate. [ADR-009](ADR-009-http-adapter.md) records HTTP contracts, error mapping, and explicit initialization policy.

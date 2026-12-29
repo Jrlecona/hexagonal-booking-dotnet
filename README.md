@@ -4,7 +4,7 @@ A learning-focused meeting room booking API and portfolio reference implementati
 
 ## Current status
 
-Phases 1–3 provide the API foundation, encapsulated domain model, and explicit application use cases. Phase 4 adds EF Core/SQLite adapters, separate persistence entities, historical rehydration, migrations, and atomic booking insertion protected by an immediate SQLite write transaction. Only `/health` is exposed by the API; business endpoints and their host wiring remain for Phase 5. This is not yet a usable HTTP booking service.
+Phases 1–5 provide the domain model, explicit application use cases, transactional SQLite persistence, and six Minimal API endpoints for rooms, bookings, cancellation, history, and availability. The HTTP adapter validates explicit timestamp offsets, returns typed ProblemDetails errors, and documents its contracts in development OpenAPI/Swagger. Phase 6 hardening remains pending; authentication and deployment are outside the current scope.
 
 ## Learning objectives
 
@@ -28,9 +28,9 @@ Phases 1–3 provide the API foundation, encapsulated domain model, and explicit
 
 ## Architecture
 
-The application core consists of Domain and Application. HTTP is an inbound adapter; Infrastructure will provide outbound adapters. API is the composition root and will register application services and infrastructure implementations with built-in DI as they are introduced.
+The application core consists of Domain and Application. HTTP is an inbound adapter; Infrastructure provides SQLite outbound adapters. API is the composition root and registers the six handlers, TimeProvider, scoped repositories, and scoped DbContext with built-in DI.
 
-Direct project references point inward: Application → Domain; Infrastructure → Application and Domain; API → Application and Infrastructure. Domain has no project or framework package references. Application now owns the six implemented use-case handlers and the room/booking repository interfaces they require. Infrastructure implements those ports with separate EF persistence models. Handlers and adapters are not yet wired into the HTTP host, preserving its existing behavior.
+Direct project references point inward: Application → Domain; Infrastructure → Application and Domain; API → Application and Infrastructure. Domain has no project or framework package references. Application now owns the six implemented use-case handlers and the room/booking repository interfaces they require. Infrastructure implements those ports with separate EF persistence models. HTTP endpoint modules call the handlers directly and never access DbContext or persistence entities.
 
 ## Solution structure
 
@@ -54,6 +54,7 @@ tests/
 docs/
   architecture.md
   application-use-cases.md
+  api-usage.md
   domain-model.md
   persistence.md
   roadmap.md
@@ -66,6 +67,7 @@ docs/
     ADR-006-persistence-models.md
     ADR-007-sqlite-timestamps.md
     ADR-008-atomic-booking-writes.md
+    ADR-009-http-adapter.md
 ```
 
 ## Prerequisites
@@ -82,6 +84,9 @@ Run from the repository root:
 ```sh
 dotnet restore HexagonalBooking.slnx
 dotnet build HexagonalBooking.slnx --no-restore
+dotnet tool restore
+export ConnectionStrings__Booking="Data Source=$PWD/booking.db"
+dotnet ef database update --project src/Booking.Infrastructure --startup-project src/Booking.Infrastructure --connection "$ConnectionStrings__Booking"
 dotnet dev-certs https --trust
 dotnet run --project src/Booking.Api --launch-profile https
 ```
@@ -99,7 +104,7 @@ curl https://localhost:7080/openapi/v1.json
 
 For an HTTP-only local smoke check, use `dotnet run --project src/Booking.Api --launch-profile http` and `http://localhost:5080/health`. With no HTTPS port configured, the middleware logs a warning and cannot redirect. Use the HTTPS profile for normal development. Environment variables that configure an HTTPS port can change this behavior.
 
-OpenAPI and Swagger UI are unavailable outside Development. Health is process liveness only: no database or downstream dependency checks are registered. The OpenAPI document has no business operations yet; the framework health endpoint is not an application API contract.
+OpenAPI and Swagger UI are unavailable outside Development. Health remains process liveness only and does not require a migrated database. OpenAPI documents all six business operations, success/error schemas, and required timestamp parameters.
 
 ## Local persistence and migrations
 
@@ -111,9 +116,22 @@ dotnet ef database update --project src/Booking.Infrastructure --startup-project
 dotnet ef migrations has-pending-model-changes --project src/Booking.Infrastructure --startup-project src/Booking.Infrastructure
 ```
 
-The design-time factory uses `BOOKING_CONNECTION_STRING` or defaults to `Data Source=booking.db` relative to the working directory. Override the target explicitly with `--connection "Data Source=/absolute/path/booking.db;Foreign Keys=True;Default Timeout=2"`. Database files are ignored by Git. Do not replace migrations with EnsureCreated on a migration-managed database.
+The API reads standard .NET configuration at `ConnectionStrings:Booking`, including the `ConnectionStrings__Booking` environment variable. Its default `Data Source=booking.db` is relative to the process working directory, which can differ between dotnet run and migration tooling. The design-time factory independently reads `BOOKING_CONNECTION_STRING` or defaults to that relative file. Prefer the absolute connection string and explicit `--connection` shown above so both processes target the same database. Database files are ignored by Git. Do not replace migrations with EnsureCreated.
 
-`AddBookingInfrastructure(connectionString)` registers scoped adapters and BookingDbContext, enables foreign keys, and configures finite two-second provider waits per operation. Registration does not migrate a database or change the API host. See the [persistence guide](docs/persistence.md) for schema, mapping, atomic-write guarantees, and limitations.
+`AddBookingInfrastructure(connectionString)` registers scoped adapters and BookingDbContext, enables foreign keys, and configures finite two-second provider waits per operation. The API now invokes registration at startup, but never applies migrations automatically. Only isolated integration-test setup applies migrations automatically. See the [persistence guide](docs/persistence.md) for schema, mapping, atomic-write guarantees, and limitations.
+
+## HTTP endpoints
+
+| Method | Route | Success |
+| --- | --- | --- |
+| POST | /api/rooms | 201 with identifier |
+| GET | /api/rooms | 200 with rooms |
+| POST | /api/bookings | 201 with identifier |
+| POST | /api/bookings/{id}/cancel | 204, including repeated cancellation |
+| GET | /api/rooms/{id}/bookings | 200 with optionally filtered history |
+| GET | /api/rooms/{id}/availability | 200 with isAvailable, including false |
+
+Creation responses do not invent resource Location URLs. See the [API guide](docs/api-usage.md) for reproducible examples, timestamp rules, filtering semantics, and error codes.
 
 ## Tests and formatting
 
@@ -124,8 +142,8 @@ dotnet format HexagonalBooking.slnx --verify-no-changes --no-restore
 
 Integration tests host the actual API through `WebApplicationFactory`, verifying health in Development and Production, development documentation, production documentation exclusion, HTTPS redirection, and ProblemDetails for unknown routes. TestServer uses in-process requests and requires no trusted certificate or database.
 
-Booking.UnitTests covers room validation and activation, booking creation and cancellation, TimeRange equality and UTC normalization, inclusive duration limits, and half-open overlap boundaries. Application tests additionally cover all six use cases, expected failures, targeted overlap checks, DTO snapshots, repository interactions, cancellation propagation, and unexpected adapter failures. They use narrow test-only repository doubles and a deterministic TimeProvider without new packages. Core tests use no system clock, host, or database. Persistence integration tests run real migrations against temporary file-backed SQLite databases and verify constraints, UTC tick round trips, SQL predicates, cancellation/rollback, and races using independent connections and contexts. See the [domain model](docs/domain-model.md) for business rules and the [roadmap](docs/roadmap.md) for completed validation and remaining work.
+Booking.UnitTests covers room validation and activation, booking creation and cancellation, TimeRange equality and UTC normalization, inclusive duration limits, and half-open overlap boundaries. Application tests additionally cover all six use cases, expected failures, targeted overlap checks, DTO snapshots, repository interactions, cancellation propagation, and unexpected adapter failures. They use narrow test-only repository doubles and a deterministic TimeProvider without new packages. Core tests use no system clock, host, or database. HTTP integration tests host the real API over migrated temporary SQLite files with deterministic time and real scoped adapters. They exercise all six operations, validation, safe errors, contention, OpenAPI, and overlapping/adjacent concurrent requests with persisted-state verification. Persistence integration tests run real migrations against temporary file-backed SQLite databases and verify constraints, UTC tick round trips, SQL predicates, cancellation/rollback, and races using independent connections and contexts. See the [domain model](docs/domain-model.md) for business rules and the [roadmap](docs/roadmap.md) for completed validation and remaining work.
 
 ## Further reading
 
-Read the [architecture guide](docs/architecture.md), [domain model](docs/domain-model.md), [application use cases](docs/application-use-cases.md), [persistence guide](docs/persistence.md), [roadmap](docs/roadmap.md), and [architecture decisions](docs/decisions/ADR-001-hexagonal-architecture.md). [AGENTS.md](AGENTS.md) defines the development rules and Definition of Done.
+Read the [architecture guide](docs/architecture.md), [domain model](docs/domain-model.md), [application use cases](docs/application-use-cases.md), [API usage](docs/api-usage.md), [persistence guide](docs/persistence.md), [roadmap](docs/roadmap.md), and [architecture decisions](docs/decisions/ADR-001-hexagonal-architecture.md). [AGENTS.md](AGENTS.md) defines the development rules and Definition of Done.

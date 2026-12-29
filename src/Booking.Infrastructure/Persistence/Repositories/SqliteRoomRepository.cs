@@ -9,13 +9,13 @@ public sealed class SqliteRoomRepository(BookingDbContext db) : IRoomRepository
 {
     public async Task<Room?> GetByIdAsync(Guid roomId, CancellationToken cancellationToken)
     {
-        var row = await db.Rooms.AsNoTracking().SingleOrDefaultAsync(room => room.Id == roomId, cancellationToken);
+        var row = await SqliteContention.ExecuteAsync(() => db.Rooms.AsNoTracking().SingleOrDefaultAsync(room => room.Id == roomId, cancellationToken), cancellationToken);
         return row is null ? null : PersistenceMapper.ToDomain(row);
     }
 
     public async Task<IReadOnlyList<Room>> GetAllAsync(CancellationToken cancellationToken)
     {
-        var rows = await db.Rooms.AsNoTracking().OrderBy(room => room.Name).ThenBy(room => room.Id).ToListAsync(cancellationToken);
+        var rows = await SqliteContention.ExecuteAsync(() => db.Rooms.AsNoTracking().OrderBy(room => room.Name).ThenBy(room => room.Id).ToListAsync(cancellationToken), cancellationToken);
         return rows.Select(PersistenceMapper.ToDomain).ToArray();
     }
 
@@ -27,7 +27,7 @@ public sealed class SqliteRoomRepository(BookingDbContext db) : IRoomRepository
         db.Rooms.Add(row);
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await SqliteContention.ExecuteAsync(() => db.SaveChangesAsync(cancellationToken), cancellationToken);
         }
         finally
         {

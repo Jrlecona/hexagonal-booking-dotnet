@@ -97,11 +97,29 @@ Validated on 2026-12-28 with SDK 10.0.404 and EF Core/dotnet-ef 10.0.15:
 
 ## Phase 5 — HTTP API & Integration
 
-- [ ] Map room and booking use cases to Minimal API endpoints.
-- [ ] Define request validation and consistent business-error ProblemDetails mapping.
-- [ ] Register use cases and adapters in the API composition root.
-- [ ] Document request and response contracts in OpenAPI.
-- [ ] Add end-to-end HTTP integration tests for success, errors, and booking conflicts.
+- [x] Map room and booking use cases to Minimal API endpoints.
+- [x] Define request validation and consistent business-error ProblemDetails mapping.
+- [x] Register use cases and adapters in the API composition root.
+- [x] Document request and response contracts in OpenAPI.
+- [x] Add end-to-end HTTP integration tests for success, errors, and booking conflicts.
+
+Validated on 2026-12-29 with SDK 10.0.404:
+
+- Exposed CreateRoom, GetRooms, CreateBooking, CancelBooking, GetBookingsByRoom, and CheckRoomAvailability through feature-based Minimal API route groups. Endpoint functions map HTTP contracts/results and pass CancellationToken to existing handlers without service location or database access.
+- Registered the six scoped handlers, singleton TimeProvider.System, and existing scoped infrastructure adapters/DbContext. ConnectionStrings:Booking uses standard .NET configuration; normal startup never runs migrations. Health, HTTPS redirection, and development-only Swagger/OpenAPI remain intact.
+- Added required API request contracts, strict JSON numbers, shared explicit-offset timestamp parsing/conversion, readable status enums, 201 identifier responses without invented Location URLs, and empty 204 idempotent cancellation responses.
+- Centralized business error mapping to 400/404/409/503 ProblemDetails, binding/media-type validation to 400/415, and sanitized 500 errors with trace identifiers. Unavailable occupancy queries remain successful 200 responses.
+- Made one small justified outbound correction: non-creation SQLite busy/locked faults now become Application-owned StorageContentionException for consistent HTTP 503 mapping. Protected creation still returns its existing typed outcome. Domain, existing use cases/results, transaction/overlap rules, schema, migrations, and package references remain unchanged.
+- Documented all six OpenAPI operations with names, summaries, tags, parameters, bodies, success/error schemas, required availability bounds, enum names, and problem code/trace extensions.
+- `dotnet restore HexagonalBooking.slnx` succeeded.
+- `dotnet build HexagonalBooking.slnx --no-restore` succeeded with zero warnings/errors.
+- `dotnet test HexagonalBooking.slnx --no-build` passed 170 unit and 114 integration tests (284 total, none failed/skipped), preserving all 224 original cases and adding 60 HTTP cases.
+- `dotnet format HexagonalBooking.slnx --verify-no-changes --no-restore` and `git diff --check` passed.
+- HTTP tests use migrated temporary file-backed SQLite databases, deterministic time, and real adapters. They cover the complete workflow, validation, missing/inactive resources, date filtering, status/UTC serialization, safe errors, held-lock contention, and independent concurrent scopes/contexts/connections with persisted-state verification. Startup tests verify no automatic database creation/migration, including Development-safe technical errors.
+- Applied migrations explicitly to an isolated local SQLite file and started real Kestrel on HTTPS 7095/HTTP 5095. Verified health, all six OpenAPI operations, Swagger UI, room/booking creation/listing, unavailable availability, overlap rejection, adjacent creation, repeated cancellation, cancelled history filtering, restored availability, timestamp rejection, HTTP 307, persisted state, database integrity, and foreign keys.
+- The live HTTPS smoke client skipped local certificate verification without changing system certificate trust. No other environmental blocker remains; the smoke host was stopped and temporary smoke data removed after validation.
+- Updated README, architecture, application/persistence guides, IDE HTTP examples, and relevant ADR follow-ups; added the [API usage guide](api-usage.md) and [ADR-009](decisions/ADR-009-http-adapter.md).
+- No authentication, frontend, Docker, CI/CD, versioning framework, new dependency, commit, push, merge, or Phase 6 implementation was introduced.
 
 ## Phase 6 — Hardening & Documentation
 

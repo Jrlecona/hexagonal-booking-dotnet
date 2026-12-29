@@ -4,7 +4,7 @@
 
 Hexagonal Architecture separates the application core from the mechanisms used to invoke it and persist its state. Ports describe interactions required or offered by the core. Adapters translate HTTP, database, or external service protocols into those interactions. Dependencies point toward the core so business rules can be exercised without a web server or database.
 
-Phase 1 created these boundaries. Phase 2 populates Domain with Room and Booking aggregate roots, BookingStatus, and an immutable TimeRange value object. Phase 3 adds explicit commands/queries and handlers in Application, together with the outbound repository ports required by those use cases. Phase 4 implements SQLite adapters with separate persistence entities and explicit mapping. Domain restoration validates timeless invariants without reapplying new-booking clock rules.
+Phase 1 created these boundaries. Phase 2 populates Domain with Room and Booking aggregate roots, BookingStatus, and an immutable TimeRange value object. Phase 3 adds explicit commands/queries and handlers in Application, together with the outbound repository ports required by those use cases. Phase 4 implements SQLite adapters with separate persistence entities and explicit mapping. Phase 5 exposes the six use cases through feature-based Minimal API route groups. Domain restoration validates timeless invariants without reapplying new-booking clock rules.
 
 ## Project responsibilities
 
@@ -21,7 +21,7 @@ Domain must not depend on ASP.NET Core, EF Core, DI containers, database drivers
 
 ## Ports and adapters
 
-- **Inbound ports:** explicit command/query records and the public HandleAsync methods on concrete application handlers. No generic handler interface, dispatcher, or mediator is needed; future HTTP adapters will inject these handlers directly.
+- **Inbound ports:** explicit command/query records and the public HandleAsync methods on concrete application handlers. No generic handler interface, dispatcher, or mediator is needed; HTTP endpoint modules inject these handlers directly.
 - **Inbound adapter:** Minimal API endpoint handlers translate HTTP input into use-case requests, pass cancellation tokens, and map outcomes into HTTP responses.
 - **Outbound ports:** Application owns IRoomRepository and IBookingRepository next to their respective features. Their operations cover only implemented lookups, additions, booking updates, filtered history, and a targeted confirmed-overlap check. There is no generic repository framework.
 - **Outbound adapters:** Infrastructure implements those ports using EF Core/SQLite or external services. Persistence configuration stays outside the core.
@@ -29,7 +29,7 @@ Domain must not depend on ASP.NET Core, EF Core, DI containers, database drivers
 
 ## Dependency diagram
 
-Arrows below represent compile-time project references, not runtime call direction. Persistence is implemented in Infrastructure; business HTTP endpoint wiring remains for Phase 5.
+Arrows below represent compile-time project references, not runtime call direction. Persistence is implemented in Infrastructure and business HTTP endpoint wiring is implemented in API.
 
 ```mermaid
 flowchart TD
@@ -47,7 +47,7 @@ flowchart TD
 
 ## Expected request execution flow
 
-For future business endpoints:
+For business endpoints:
 
 1. A Minimal API handler receives and binds the HTTP request.
 2. The handler invokes the appropriate application command or query use case.
@@ -87,9 +87,11 @@ The guarantee applies to writes through the repository, including independent co
 
 ## Host configuration
 
-The host registers ProblemDetails, health checks, and built-in OpenAPI generation. Exception handling and status-code pages produce standard error responses when content negotiation supports ProblemDetails. HTTPS redirection precedes endpoint execution. Development exposes `/openapi/v1.json` and Swagger UI at `/swagger`; other environments do not expose those routes. Host settings come from normal ASP.NET Core configuration providers. Swagger UI is the only additional runtime UI dependency; there is no second OpenAPI generator.
+Program delegates composition to AddBookingApi, registers the six scoped handlers, singleton TimeProvider.System, and existing scoped SQLite adapters, then maps Rooms/Bookings route groups. Endpoint functions only translate HTTP contracts/results and forward CancellationToken to the handlers. They never resolve services manually or access DbContext. The host registers ProblemDetails, health checks, and built-in OpenAPI generation. Exception handling and status-code pages produce standard error responses when content negotiation supports ProblemDetails. HTTPS redirection precedes endpoint execution. Development exposes `/openapi/v1.json` and Swagger UI at `/swagger`; other environments do not expose those routes. Host settings come from normal ASP.NET Core configuration providers. Swagger UI is the only additional runtime UI dependency; there is no second OpenAPI generator.
 
-Health does not currently appear as a business operation in OpenAPI. No room or booking endpoints, authentication, or authorization exists yet. Persistence registration and migrations are explicit and do not run during API startup. Deployment-specific TLS termination, proxy trust, and dependency readiness checks need explicit design before deployment.
+Health does not appear as a business operation in OpenAPI. All six room/booking operations have names, summaries, tags, parameter/body schemas, success statuses, and ProblemDetails metadata. Request JSON uses required fields, strict numbers, and an explicit-offset DateTimeOffset converter; query timestamps use the same validation. DTO enums serialize as names. Central error mapping preserves application codes and sanitizes unexpected technical failures, including in Development. A small outbound StorageContentionException normalizes busy/locked faults from non-creation operations so the API can also return 503 without knowing SQLite types. Protected booking insertion still returns the existing typed Contended outcome. See [ADR-009](decisions/ADR-009-http-adapter.md).
+
+ConnectionStrings:Booking uses standard .NET configuration; the local default is relative to the process working directory, so an absolute path is recommended. Persistence registration does not open/migrate the database. Normal startup never applies migrations; isolated test setup does so explicitly. No authentication or authorization is introduced. Deployment-specific TLS termination, proxy trust, and dependency readiness checks need explicit design before deployment.
 
 ## Testing strategy
 
@@ -97,7 +99,7 @@ Health does not currently appear as a business operation in OpenAPI. No room or 
 - Application unit tests exercise all six handlers through small repository doubles and a deterministic TimeProvider. They assert expected results, DTO snapshots, query filtering, room/status/conflict decisions, exact repository calls and arguments, token propagation, and exception propagation.
 - Integration smoke tests currently verify health, environment-specific documentation, redirection, and error formatting through the real API composition root.
 - Persistence integration tests use real migrations and isolated temporary SQLite files, with independent connections/DbContexts for concurrency. They validate schema constraints, SQL predicates/order, mapping, persistence completion, rollback, contention, and cancellation. Do not replace relational behavior with the EF in-memory provider.
-- Future HTTP tests will exercise request validation, response contracts, and business outcome mapping.
+- HTTP integration tests use WebApplicationFactory, deterministic time, migrated temporary SQLite files, and real adapters. They cover requests/results, typed and unexpected errors, 503 contention on reads/writes, independent concurrent request scopes/connections, and persisted outcomes.
 
 Domain unit tests use fixed DateTimeOffset inputs with tick-precision boundary assertions. Integration TestServer verifies pipeline behavior; a separate local Kestrel smoke check verifies actual host startup. Build, test, formatting, and reference checks are required before marking a phase complete.
 
