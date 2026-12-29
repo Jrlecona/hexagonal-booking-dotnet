@@ -1,11 +1,45 @@
 @Booking.Api_HostAddress = https://localhost:7080
+# Copy identifiers from the POST responses and choose future explicit-offset timestamps.
+@roomId = 11111111-1111-1111-1111-111111111111
+@bookingId = 22222222-2222-2222-2222-222222222222
+@start = 2030-01-15T13:00:00Z
+@end = 2030-01-15T14:00:00Z
 
 GET {{Booking.Api_HostAddress}}/health
-Accept: text/plain
 
 ###
-
 GET {{Booking.Api_HostAddress}}/openapi/v1.json
-Accept: application/json
 
 ###
+POST {{Booking.Api_HostAddress}}/api/rooms
+Content-Type: application/json
+
+{
+  "name": "Board Room",
+  "capacity": 8
+}
+
+###
+GET {{Booking.Api_HostAddress}}/api/rooms
+
+###
+POST {{Booking.Api_HostAddress}}/api/bookings
+Content-Type: application/json
+
+{
+  "roomId": "{{roomId}}",
+  "start": "{{start}}",
+  "end": "{{end}}"
+}
+
+###
+GET {{Booking.Api_HostAddress}}/api/rooms/{{roomId}}/bookings
+
+###
+GET {{Booking.Api_HostAddress}}/api/rooms/{{roomId}}/bookings?start={{start}}&end={{end}}
+
+###
+GET {{Booking.Api_HostAddress}}/api/rooms/{{roomId}}/availability?start={{start}}&end={{end}}
+
+###
+POST {{Booking.Api_HostAddress}}/api/bookings/{{bookingId}}/cancel

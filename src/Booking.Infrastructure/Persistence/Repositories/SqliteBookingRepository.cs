@@ -1,5 +1,6 @@
 using System.Data;
 using Booking.Application.Bookings;
+using Booking.Application.Common;
 using Booking.Domain.Bookings;
 using Booking.Domain.ValueObjects;
 using Booking.Infrastructure.Persistence.Mapping;
@@ -13,7 +14,7 @@ public sealed class SqliteBookingRepository(BookingDbContext db) : IBookingRepos
 {
     public async Task<BookingAggregate?> GetByIdAsync(Guid bookingId, CancellationToken cancellationToken)
     {
-        var row = await db.Bookings.AsNoTracking().SingleOrDefaultAsync(booking => booking.Id == bookingId, cancellationToken);
+        var row = await SqliteContention.ExecuteAsync(() => db.Bookings.AsNoTracking().SingleOrDefaultAsync(booking => booking.Id == bookingId, cancellationToken), cancellationToken);
         return row is null ? null : PersistenceMapper.ToDomain(row);
     }
 
@@ -27,7 +28,7 @@ public sealed class SqliteBookingRepository(BookingDbContext db) : IBookingRepos
             query = query.Where(booking => booking.StartUtcTicks < end && start < booking.EndUtcTicks);
         }
 
-        var rows = await query.OrderBy(booking => booking.StartUtcTicks).ThenBy(booking => booking.Id).ToListAsync(cancellationToken);
+        var rows = await SqliteContention.ExecuteAsync(() => query.OrderBy(booking => booking.StartUtcTicks).ThenBy(booking => booking.Id).ToListAsync(cancellationToken), cancellationToken);
         return rows.Select(PersistenceMapper.ToDomain).ToArray();
     }
 
@@ -35,8 +36,8 @@ public sealed class SqliteBookingRepository(BookingDbContext db) : IBookingRepos
     {
         long start = range.Start.UtcTicks;
         long end = range.End.UtcTicks;
-        return db.Bookings.AsNoTracking().AnyAsync(booking => booking.RoomId == roomId && booking.Status == (int)BookingStatus.Confirmed
-            && booking.StartUtcTicks < end && start < booking.EndUtcTicks, cancellationToken);
+        return SqliteContention.ExecuteAsync(() => db.Bookings.AsNoTracking().AnyAsync(booking => booking.RoomId == roomId && booking.Status == (int)BookingStatus.Confirmed
+            && booking.StartUtcTicks < end && start < booking.EndUtcTicks, cancellationToken), cancellationToken);
     }
 
     public async Task<BookingCreationOutcome> AddAsync(BookingAggregate booking, CancellationToken cancellationToken)
@@ -81,12 +82,17 @@ public sealed class SqliteBookingRepository(BookingDbContext db) : IBookingRepos
             await transaction.CommitAsync(cancellationToken);
             return BookingCreationOutcome.Created;
         }
-        catch (SqliteException exception) when (IsContention(exception))
+        catch (StorageContentionException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return BookingCreationOutcome.Contended;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqliteException sqlite && IsContention(sqlite))
+        catch (SqliteException exception) when (SqliteContention.IsContention(exception))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return BookingCreationOutcome.Contended;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is SqliteException sqlite && SqliteContention.IsContention(sqlite))
         {
             cancellationToken.ThrowIfCancellationRequested();
             return BookingCreationOutcome.Contended;
@@ -111,13 +117,12 @@ public sealed class SqliteBookingRepository(BookingDbContext db) : IBookingRepos
         }
 
         // Detached domain snapshots prevent a failed write from poisoning subsequent reads.
-        int count = await db.Bookings.Where(row => row.Id == booking.Id)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Status, (int)BookingStatus.Cancelled), cancellationToken);
+        int count = await SqliteContention.ExecuteAsync(() => db.Bookings.Where(row => row.Id == booking.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Status, (int)BookingStatus.Cancelled), cancellationToken), cancellationToken);
         if (count != 1)
         {
             throw new InvalidOperationException("The booking to update no longer exists.");
         }
     }
 
-    private static bool IsContention(SqliteException exception) => exception.SqliteErrorCode is 5 or 6;
 }
