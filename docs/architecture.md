@@ -15,7 +15,7 @@ Phase 1 created these boundaries. Phase 2 populates Domain with Room and Booking
 | Booking.Infrastructure | EF Core/SQLite entities, mapping, adapters, atomic writes, migrations, and DI | Application, Domain |
 | Booking.Api | Minimal API endpoints, HTTP mapping, configuration, DI composition root | Application, Infrastructure |
 | Booking.UnitTests | Domain and application behavior without host or real persistence | Domain, Application |
-| Booking.IntegrationTests | Real API host and adapter integration | API; additional adapters only as needed later |
+| Booking.IntegrationTests | Real API host and adapter integration | API, Infrastructure |
 
 Domain must not depend on ASP.NET Core, EF Core, DI containers, database drivers, or infrastructure packages. Application must not depend on API or Infrastructure. API must not bypass use cases to access persistence. The API's Infrastructure reference exists for composition, not to put business behavior in endpoints. Avoid circular dependencies and unnecessary shared projects.
 
@@ -57,7 +57,7 @@ For business endpoints:
 
 Commands change state; queries return data without mutation. No MediatR, message bus, or separate read database is required. Domain encapsulation must enforce business invariants; HTTP validation alone is insufficient.
 
-The current `/health` endpoint uses built-in health checks and runs independently of the future business flow. With no registered dependency checks, it reports only that the process can respond.
+The current `/health` endpoint uses built-in health checks and runs independently of the business flow. With no registered dependency checks, it reports only that the process can respond.
 
 ## Domain boundaries
 
@@ -87,7 +87,7 @@ The guarantee applies to writes through the repository, including independent co
 
 ## Host configuration
 
-Program delegates composition to AddBookingApi, registers the six scoped handlers, singleton TimeProvider.System, and existing scoped SQLite adapters, then maps Rooms/Bookings route groups. Endpoint functions only translate HTTP contracts/results and forward CancellationToken to the handlers. They never resolve services manually or access DbContext. The host registers ProblemDetails, health checks, and built-in OpenAPI generation. Exception handling and status-code pages produce standard error responses when content negotiation supports ProblemDetails. HTTPS redirection precedes endpoint execution. Development exposes `/openapi/v1.json` and Swagger UI at `/swagger`; other environments do not expose those routes. Host settings come from normal ASP.NET Core configuration providers. Swagger UI is the only additional runtime UI dependency; there is no second OpenAPI generator.
+Program delegates composition to AddBookingApi, registers the six scoped handlers, singleton TimeProvider.System, and existing scoped SQLite adapters, then maps Rooms/Bookings route groups. Endpoint functions only translate HTTP contracts/results and forward CancellationToken to the handlers. They never resolve services manually or access DbContext. The host registers ProblemDetails, health checks, and built-in OpenAPI generation. Exception handling and status-code pages always produce application/problem+json errors, including when Accept requests another media type. A single API-owned IProblemDetailsWriter applies the shared code, traceId, and path-only instance fields; see [ADR-010](decisions/ADR-010-consistent-error-contract.md). HTTPS redirection precedes endpoint execution. Development exposes `/openapi/v1.json` and Swagger UI at `/swagger`; other environments do not expose those routes. Host settings come from normal ASP.NET Core configuration providers. Swagger UI is the only additional runtime UI dependency; there is no second OpenAPI generator.
 
 Health does not appear as a business operation in OpenAPI. All six room/booking operations have names, summaries, tags, parameter/body schemas, success statuses, and ProblemDetails metadata. Request JSON uses required fields, strict numbers, and an explicit-offset DateTimeOffset converter; query timestamps use the same validation. DTO enums serialize as names. Central error mapping preserves application codes and sanitizes unexpected technical failures, including in Development. A small outbound StorageContentionException normalizes busy/locked faults from non-creation operations so the API can also return 503 without knowing SQLite types. Protected booking insertion still returns the existing typed Contended outcome. See [ADR-009](decisions/ADR-009-http-adapter.md).
 
@@ -101,7 +101,7 @@ ConnectionStrings:Booking uses standard .NET configuration; the local default is
 - Persistence integration tests use real migrations and isolated temporary SQLite files, with independent connections/DbContexts for concurrency. They validate schema constraints, SQL predicates/order, mapping, persistence completion, rollback, contention, and cancellation. Do not replace relational behavior with the EF in-memory provider.
 - HTTP integration tests use WebApplicationFactory, deterministic time, migrated temporary SQLite files, and real adapters. They cover requests/results, typed and unexpected errors, 503 contention on reads/writes, independent concurrent request scopes/connections, and persisted outcomes.
 
-Domain unit tests use fixed DateTimeOffset inputs with tick-precision boundary assertions. Integration TestServer verifies pipeline behavior; a separate local Kestrel smoke check verifies actual host startup. Build, test, formatting, and reference checks are required before marking a phase complete.
+Domain unit tests use fixed DateTimeOffset inputs with tick-precision boundary assertions. Integration TestServer verifies pipeline behavior; a separate local Kestrel smoke check verifies actual host startup. Lightweight architecture tests verify project reference sets, core assembly dependencies, solution membership, and HTTP adapter boundaries. They are regression guards, not a full C# semantic analyzer. Build, test, formatting, and reference checks are required before marking a phase complete. [Testing](testing.md) records measured coverage and reproducible validation; [deployment](deployment.md) distinguishes local demonstration readiness from production requirements.
 
 ## Constraints
 

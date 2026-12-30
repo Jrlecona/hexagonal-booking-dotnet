@@ -26,3 +26,7 @@ The outbound contention refinement is deliberately narrow and tested against rea
 ## References
 
 [ASP.NET Core API error handling and binding failures](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/error-handling-api?view=aspnetcore-10.0), [OpenAPI customization](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/openapi/customize-openapi?view=aspnetcore-10.0).
+
+## Phase 6 follow-up
+
+Hardening found that the default ProblemDetails writer could fall back to plain text or omit extensions for non-JSON Accept headers. [ADR-010](ADR-010-consistent-error-contract.md) establishes an unconditional JSON error policy and regression coverage without changing success contracts or business status mappings. Phase 6 completes the MVP audit; production security and deployment remain separate work. The original Phase 5 context above is historical.

@@ -88,7 +88,7 @@ The first availability response is false; both cancellations return 204; the las
 
 ## ProblemDetails and error codes
 
-Failures return application/problem+json with status, title, detail where appropriate, and extensions code/traceId. Application error codes keep their existing names. Binding/format failures use Validation; unexpected technical errors use the API-only UnexpectedError code, and generic routing errors use HttpError.
+Failures always return application/problem+json, even for Accept: text/plain or application/xml, with type, status, title, path-only instance, detail where appropriate, and extensions code/traceId. This deliberately ignores Accept for errors; see [ADR-010](decisions/ADR-010-consistent-error-contract.md). Application error codes keep their existing names. Binding/format failures use Validation; unexpected technical errors use the API-only UnexpectedError code, and generic routing errors use HttpError.
 
 | HTTP | code | Meaning |
 | --- | --- | --- |
@@ -114,10 +114,10 @@ A representative conflict response is:
 }
 ```
 
-The server logs technical exceptions for diagnosis and includes only a trace identifier in the safe client error. Bad-request details do not echo request bodies. Development uses the same safe exception policy. Request cancellation is forwarded to use cases/adapters; a disconnected client is not a completed business result.
+The server logs technical exceptions with method, path, and trace identifier for diagnosis; request bodies and query strings are not added to that log. Client errors contain safe messages and trace identifiers, never exception details. Bad-request details do not echo request bodies. Development uses the same safe exception policy. Request cancellation is forwarded to use cases/adapters; a disconnected client is not a completed business result.
 
 ## Guarantees and current limits
 
 Concurrent HTTP requests use separate scopes, DbContexts, and connections. The existing immediate transaction remains authoritative for reservation integrity; the API introduces no process-local lock or separate persistence path. The small Phase 5 correction normalizes busy/locked faults from other repository operations into a provider-independent fault, enabling consistent 503 mapping without provider exception types in API.
 
-SQLite remains single-writer with finite per-command waits; cancellation may be delayed inside a native lock wait. Ambiguous outcomes after a committed write are not an exactly-once guarantee. Direct SQL inserts bypass repository overlap protection. Queries are not paginated, cancellation has no deadline, and no authentication, authorization, frontend, deployment, or Phase 6 hardening is supplied here.
+SQLite remains single-writer with finite per-command waits; cancellation may be delayed inside a native lock wait. Ambiguous outcomes after a committed write are not an exactly-once guarantee. Direct SQL inserts bypass repository overlap protection. Queries are not paginated, cancellation has no deadline, and no authentication, authorization, frontend, or deployment automation is supplied. See [deployment requirements](deployment.md) before exposing this demonstration beyond local use.
