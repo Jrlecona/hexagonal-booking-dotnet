@@ -36,6 +36,7 @@ public static class ServiceCollectionExtensions
             options.SerializerOptions.Converters.Add(new ExplicitOffsetDateTimeOffsetConverter());
         });
         services.AddExceptionHandler<ApiExceptionHandler>();
+        services.AddSingleton<IProblemDetailsWriter, JsonProblemDetailsWriter>();
         services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
         {
             context.ProblemDetails.Instance ??= context.HttpContext.Request.Path;

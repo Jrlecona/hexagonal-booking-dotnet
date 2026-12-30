@@ -123,11 +123,31 @@ Validated on 2026-12-29 with SDK 10.0.404:
 
 ## Phase 6 — Hardening & Documentation
 
-- [ ] Review configuration, error disclosure, logging, and cancellation behavior.
-- [ ] Review transaction integrity and concurrency guarantees.
-- [ ] Complete MVP examples, setup instructions, and ADR updates.
-- [ ] Validate all MVP behavior and publish portfolio usage guidance.
-- [ ] Define deployment requirements and known limitations.
+- [x] Review configuration, error disclosure, logging, and cancellation behavior.
+- [x] Review transaction integrity and concurrency guarantees.
+- [x] Complete MVP examples, setup instructions, and ADR updates.
+- [x] Validate all MVP behavior and provide portfolio usage guidance.
+- [x] Define deployment requirements and known limitations.
+
+Validated on 2026-12-29 with SDK 10.0.404 / runtime 10.0.15, macOS ARM64:
+
+- Audited all six project reference sets, complete production code, application-owned ports/results, DI lifetimes, tests, configuration, guides, and ADRs. Core boundaries, six use cases, public success contracts, transaction ownership, cancellation, and explicit migrations remain intact. No broad refactor, runtime dependency, schema change, or product feature was justified.
+- **Medium, corrected:** non-JSON Accept headers could produce plain-text routing errors or omit ProblemDetails extensions. Added one API-owned JSON writer, preserving safe messages/status mappings, and regression tests across routing, binding, business, contention, and technical failures. [ADR-010](decisions/ADR-010-consistent-error-contract.md) records the deliberate JSON-only error policy; ADR-009 retains its historical context.
+- Added structured method/path/traceId context to unexpected-exception logs without adding request bodies/query strings. Server logs still require access control and redaction policies.
+- **Low, corrected:** architecture rules had no automated guard and coverage was unmeasured. Added 11 lightweight architecture cases and test-only Coverlet tooling with reproducible line/branch aggregation. Added seven persistence write-boundary cases for caller transactions, pending changes, and invalid/missing cancellation updates; no trivial coverage-only cases were added.
+- `dotnet restore HexagonalBooking.slnx` succeeded.
+- `dotnet build HexagonalBooking.slnx --no-restore` succeeded with zero warnings/errors.
+- `dotnet test HexagonalBooking.slnx --no-build` passed **305 tests: 181 unit and 124 integration**, zero failed/skipped, preserving all 284 Phase 5 cases.
+- `dotnet format HexagonalBooking.slnx --verify-no-changes --no-restore` and `git diff --check` passed.
+- Coverlet line/branch coverage: Domain 100%/100%, Application 100%/100%, Infrastructure 92.61%/93.33%, API 99.56%/87.36%. Generated migrations/obj and tests are excluded; production auto-properties are included. Counts, reproduction commands, and remaining gaps are in [testing](testing.md). CLI-only factory execution is validated separately, not claimed as covered by tests.
+- Repeated direct/transitive NuGet advisory audit against nuget.org reported no known vulnerable packages. Reviewed all tracked/nonignored candidate files for unrelated changes, credentials, generated databases/artifacts, and unnecessary dependencies; none found. This is not runtime/OS security certification. Test SDK/collector updates are test-only; production packages are unchanged.
+- Created a clean source snapshot of the proposed uncommitted change set, excluding Git/build outputs/databases. Restore, local tool restore, build, all 305 tests, and format verification succeeded there. This validates source setup on the installed SDK/cache, not an unseen fresh machine. Its first invocation selected an older system SDK; selecting the installed 10.0.404 dotnetup SDK resolved that without changing global.json.
+- Applied the initial migration to a new temporary file-backed database and verified no pending model changes. Existing relational tests revalidated independent overlapping/non-overlapping writers, persisted state, finite contention, and rollback. EXPLAIN QUERY PLAN used the confirmed covering index for overlap and room/start index for history; the final identifier sort can use a temporary B-tree. No speculative index/query change was made.
+- Actual Kestrel on HTTPS 7096/HTTP 5096 passed normal certificate validation, health, HTTP 307, Swagger UI/assets, six OpenAPI operations, complete booking/cancellation/history/availability workflow, non-JSON Accept errors, overlap/adjacency, independent HTTP writer races, and held-lock 503. Independent SQLite inspection confirmed expected rows, no confirmed overlaps, database integrity, and foreign keys. An HTTP/1.1 control repeated the complete workflow successfully.
+- **Medium, unresolved platform/runtime concern:** HTTP/2 clients received expected responses but connection closure logged SslStream/Http2FrameWriter encryption errors (Bad address), reproducible on a simple 200 health request. HTTP/1.1 controls had no encryption errors. Symptoms match [upstream issue #56222](https://github.com/dotnet/aspnetcore/issues/56222); no runtime fix, suppressed logging, or server protocol restriction is claimed. Revalidate on the intended deployment platform. See [runtime evidence](testing.md#clean-source-migrations-and-runtime).
+- Reworked README with architecture/booking-flow/schema diagrams, practical setup, decisions/trade-offs, and completed scope. Added [testing](testing.md), [deployment requirements](deployment.md), and [proposed v1.0.0 notes](release-v1.0.0.md). Checked local documentation paths and command accuracy. Updated stale AGENTS overview/test descriptions while preserving its development and Git rules.
+- MVP is ready for local demonstration and code review with the documented runtime caveat. Public production use remains blocked by absent authentication/authorization and deployment/operational requirements. Availability is a snapshot; SQLite is single-writer; direct writes bypass overlap protection; post-commit ambiguity and delayed native-wait cancellation remain documented.
+- Approved execution outside the sandbox was used for .NET/hosting checks. Temporary hosts were stopped. The user-authorized rebase onto merged main completed before implementation; no commit, push, merge, tag, release, deployment, or post-MVP work was performed.
 
 ## Future enhancements outside the MVP
 

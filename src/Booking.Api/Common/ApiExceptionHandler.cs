@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Booking.Application.Common;
 using Microsoft.AspNetCore.Diagnostics;
 
@@ -16,7 +17,9 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
 
         if (problem.Status == 500)
         {
-            logger.LogError(exception, "Unhandled HTTP request failure");
+            logger.LogError(exception, "Unhandled HTTP request failure for {Method} {Path}; trace {TraceId}",
+                httpContext.Request.Method, httpContext.Request.Path,
+                Activity.Current?.Id ?? httpContext.TraceIdentifier);
         }
 
         httpContext.Response.StatusCode = problem.Status!.Value;

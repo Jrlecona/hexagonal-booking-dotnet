@@ -2,7 +2,7 @@
 
 ## Project and required reading
 
-HexagonalBooking is a learning-focused meeting room booking API and portfolio example of Hexagonal Architecture and DDD fundamentals. Stack: .NET 10 LTS, C#, Minimal APIs, built-in DI, OpenAPI/Swagger UI, xUnit; EF Core 10 and SQLite are planned for persistence.
+HexagonalBooking is a learning-focused meeting room booking API and portfolio example of Hexagonal Architecture and DDD fundamentals. Stack: .NET 10 LTS, C#, Minimal APIs, built-in DI, OpenAPI/Swagger UI, xUnit; EF Core 10 and SQLite provide persistence.
 
 Before any repository-changing task:
 
@@ -30,7 +30,7 @@ Use English for code, documentation, comments, and names. Follow `.editorconfig`
 
 ## Tests and validation
 
-Add behavior-focused tests with each feature or fix. Domain and application tests must run without infrastructure; use narrow port test doubles. Use `WebApplicationFactory` for HTTP integration tests and isolated SQLite databases for future persistence tests. Do not use placeholder passing tests or EF's in-memory provider to assert relational behavior. The unit-test project remains empty until testable core behavior exists.
+Add behavior-focused tests with each feature or fix. Domain and application tests must run without infrastructure; use narrow port test doubles. Use `WebApplicationFactory` for HTTP integration tests and isolated SQLite databases for persistence tests. Do not use placeholder passing tests or EF's in-memory provider to assert relational behavior. Preserve core unit tests, dependency-rule tests, and real-adapter integration coverage.
 
 Run from the repository root:
 
